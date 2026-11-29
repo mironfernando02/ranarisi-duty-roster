@@ -1,6 +1,6 @@
 @page {
   size: A4 portrait;
-  margin: 8mm;
+  margin: 7mm;
 }
 
 * {
@@ -9,6 +9,8 @@
   padding: 0;
   color: #000 !important;
   font-family: "Times New Roman", Times, serif;
+  -webkit-print-color-adjust: exact !important;
+  print-color-adjust: exact !important;
 }
 
 body {
@@ -43,14 +45,21 @@ body.print-only-page-2 #print-page-1 {
   display: none !important;
 }
 
+body.print-only-page-1 .a4-page,
+body.print-only-page-2 .a4-page {
+  page-break-after: auto !important;
+  break-after: auto !important;
+}
+
 /* ================= A4 PAGE CONTAINER ================= */
 .a4-page {
-  width: 194mm;
-  min-height: 279mm;
+  width: 196mm;
+  max-height: 280mm;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  overflow: hidden;
   page-break-after: always;
   break-after: page;
 }
@@ -67,64 +76,60 @@ body.print-only-page-2 #print-page-1 {
 /* ================= HEADER ================= */
 .a4-title {
   text-align: center;
-  font-size: 16pt;
+  font-size: 15pt;
   font-weight: bold;
   text-decoration: underline;
-  letter-spacing: 0.6px;
-  margin-bottom: 6px;
+  letter-spacing: 0.5px;
+  margin-bottom: 5px;
   text-transform: uppercase;
 }
 
 .a4-meta-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
-  margin-bottom: 8px;
-  font-size: 10pt;
+  margin-bottom: 6px;
+  font-size: 9.5pt;
 }
 
 .a4-meta-table td {
-  border: 1px solid #000;
-  padding: 3px 6px;
+  border: 1px solid #000 !important;
+  padding: 2.5px 5px;
 }
 
 .a4-meta-label {
   font-weight: bold;
-  width: 14%;
-  background: #f0f0f0;
+  width: 13%;
+  background: #f0f0f0 !important;
 }
 
 .a4-meta-val {
-  width: 36%;
+  width: 37%;
   font-weight: bold;
 }
 
 /* ================= TABLES ================= */
 .a4-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
-  margin-bottom: 8px;
-  font-size: 9.5pt;
+  margin-bottom: 6px;
+  font-size: 9pt;
 }
 
 .a4-table th,
 .a4-table td {
-  border: 1px solid #000;
-  padding: 3px 5px;
+  border: 1px solid #000 !important;
+  padding: 2.5px 5px;
   vertical-align: middle;
-}
-
-.a4-table th {
-  background: #e9e9e9;
-  font-weight: bold;
-  text-align: left;
-  text-transform: uppercase;
-  font-size: 9pt;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
 }
 
 .a4-table .col-duty {
   font-weight: bold;
   width: 19%;
-  background: #f7f7f7;
+  background: #f7f7f7 !important;
 }
 
 .a4-table .col-person {
@@ -132,58 +137,60 @@ body.print-only-page-2 #print-page-1 {
 }
 
 .a4-section-bar {
-  background: #e2e2e2;
+  background: #e5e5e5 !important;
   font-weight: bold;
   text-align: center;
-  font-size: 9.5pt;
-  padding: 3px 5px;
-  border: 1px solid #000;
-  border-bottom: none;
+  font-size: 9pt;
+  padding: 2.5px 5px;
+  border: 1px solid #000 !important;
+  border-bottom: none !important;
   text-transform: uppercase;
 }
 
 /* Two-Column Grid for Lower Sections */
 .a4-two-col {
   display: flex;
-  gap: 8px;
-  align-items: stretch;
-  margin-bottom: 8px;
+  gap: 7px;
+  align-items: flex-start;
+  margin-bottom: 4px;
 }
 
 .a4-col-left {
   flex: 1.15;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .a4-col-right {
   flex: 0.85;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .a4-time-col {
-  width: 34%;
+  width: 36%;
   font-weight: bold;
-  font-size: 8.8pt;
+  font-size: 8.5pt;
 }
 
 .a4-role-col {
-  width: 15%;
+  width: 14%;
   text-align: center;
   font-weight: bold;
 }
 
 /* ================= SIGNATURES ================= */
 .a4-signatures {
-  margin-top: 16px;
-  padding-top: 10px;
+  margin-top: 8px;
+  padding-top: 6px;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
-  gap: 20px;
+  gap: 16px;
+  page-break-inside: avoid;
+  break-inside: avoid;
 }
 
 .sig-box {
@@ -192,12 +199,12 @@ body.print-only-page-2 #print-page-1 {
 }
 
 .sig-line {
-  border-top: 1px dotted #000;
-  margin: 26px 10px 4px;
+  border-top: 1px dotted #000 !important;
+  margin: 22px 8px 3px;
 }
 
 .sig-label {
-  font-size: 9.5pt;
+  font-size: 9pt;
   font-weight: bold;
   text-transform: uppercase;
 }
