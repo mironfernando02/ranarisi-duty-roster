@@ -80,6 +80,7 @@ body {
 }
 
 .form-group input,
+.form-group select,
 .control-bar input,
 .control-bar select {
   width: 100%;
