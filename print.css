@@ -1,6 +1,6 @@
 @page {
   size: A4 portrait;
-  margin: 7mm;
+  margin: 0;
 }
 
 * {
@@ -13,7 +13,9 @@
   print-color-adjust: exact !important;
 }
 
+html,
 body {
+  width: 210mm;
   background: #fff !important;
 }
 
@@ -28,10 +30,7 @@ body {
   display: none !important;
 }
 
-#app-screen {
-  display: block !important;
-}
-
+#app-screen,
 #print-area {
   display: block !important;
 }
@@ -52,9 +51,11 @@ body.print-only-page-2 .a4-page {
 }
 
 /* ================= A4 PAGE CONTAINER ================= */
+/* Bottom padding 25.4mm = හරියටම අඟල් 1 (1 inch) */
 .a4-page {
-  width: 196mm;
-  max-height: 280mm;
+  width: 210mm;
+  height: 296mm;
+  padding: 8mm 8mm 25.4mm 8mm;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
@@ -181,10 +182,9 @@ body.print-only-page-2 .a4-page {
   font-weight: bold;
 }
 
-/* ================= SIGNATURES ================= */
+/* ================= SIGNATURES (Fixed 1" from bottom) ================= */
 .a4-signatures {
-  margin-top: 8px;
-  padding-top: 6px;
+  margin-top: auto;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -200,7 +200,7 @@ body.print-only-page-2 .a4-page {
 
 .sig-line {
   border-top: 1px dotted #000 !important;
-  margin: 22px 8px 3px;
+  margin: 0 8px 3px;
 }
 
 .sig-label {
