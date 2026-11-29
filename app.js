@@ -440,7 +440,7 @@ function collectFormData() {
 }
 
 function populateFormData(data) {
-  document.getElementById("duty-dress").value = data.dress || "NO 6";
+  document.getElementById("duty-dress").value = data.dress || "No. 06 - Action Working Dress Blue";
   document.getElementById("duty-routine").value = data.routine || "HARBOUR ROUTINE";
 
   document.querySelectorAll(".person-input").forEach((inp) => {
