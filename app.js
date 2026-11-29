@@ -25,6 +25,24 @@ let activeInput = null;
 let highlightedIndex = -1;
 let currentFilteredList = [];
 
+const RANK_SENIORITY = [
+  "ADM", "VADM", "RADM", "CMDE", "CAPT", "CDR", "LCDR", "LT", "SLT", "ASLT", "MID", "OCDT", "OC",
+  "MCPO", "FCPO", "CPO", "PO", "LS", "AB", "OD", "REC"
+];
+
+const OFFICER_RANKS = new Set([
+  "ADM", "VADM", "RADM", "CMDE", "CAPT", "CDR", "LCDR", "LT", "SLT", "ASLT", "MID", "OCDT", "OC"
+]);
+
+function isOfficerRank(rank) {
+  return OFFICER_RANKS.has(String(rank || "").trim().toUpperCase());
+}
+
+function getRankIndex(rank) {
+  const idx = RANK_SENIORITY.indexOf(String(rank || "").trim().toUpperCase());
+  return idx === -1 ? RANK_SENIORITY.length : idx;
+}
+
 // ==================== FIELD DEFINITIONS ====================
 const DUTY_SECTIONS = [
   {
@@ -341,8 +359,13 @@ function showDropdownForInput(input) {
   highlightedIndex = -1;
   const query = input.value.trim().toLowerCase();
   const queryNoSpace = query.replace(/\s+/g, "");
+  const isOodField = input.id === "d_ood" || input.id === "f_ood";
 
   currentFilteredList = personnelList.filter((p) => {
+    if (isOodField && !isOfficerRank(p.rank)) {
+      return false;
+    }
+
     if (!query) return true;
     const offNo = p.officialNo.toLowerCase();
     const offNoCompact = offNo.replace(/\s+/g, "");
@@ -353,9 +376,76 @@ function showDropdownForInput(input) {
       offNo.includes(query) ||
       offNoCompact.includes(queryNoSpace) ||
       name.includes(query) ||
+      rank.includes(query) ||
       full.includes(query)
     );
   });
+
+  // Sort: 1) On Board first, On Leave last  2) Rank seniority  3) Official No
+  currentFilteredList.sort((a, b) => {
+    const leaveRank = (status) => {
+      const s = status.toLowerCase();
+      if (s.includes("leave")) return 2;
+      if (s.includes("on board") || s.includes("onboard")) return 0;
+      return 1;
+    };
+
+    const lDiff = leaveRank(a.status) - leaveRank(b.status);
+    if (lDiff !== 0) return lDiff;
+
+    const rDiff = getRankIndex(a.rank) - getRankIndex(b.rank);
+    if (rDiff !== 0) return rDiff;
+
+    return a.officialNo.localeCompare(b.officialNo, undefined, {
+      numeric: true,
+      sensitivity: "base"
+    });
+  });
+
+  currentFilteredList = currentFilteredList.slice(0, 50);
+
+  if (currentFilteredList.length === 0) {
+    searchDropdown.classList.add("hidden");
+    return;
+  }
+
+  searchDropdown.innerHTML = "";
+  currentFilteredList.forEach((p, idx) => {
+    const isLeave = p.status.toLowerCase().includes("leave");
+    const isOnBoard = p.status.toLowerCase().includes("board");
+
+    const item = document.createElement("div");
+    item.className = `dropdown-item ${isLeave ? "is-leave" : ""}`;
+    item.dataset.index = idx;
+
+    const badgeClass = isLeave
+      ? "status-leave"
+      : isOnBoard
+      ? "status-onboard"
+      : "status-other";
+
+    item.innerHTML = `
+      <div>
+        <div class="dropdown-main">${p.rank} ${p.fullName}</div>
+        <div class="dropdown-sub">${p.officialNo}</div>
+      </div>
+      <span class="status-tag ${badgeClass}">${p.status}</span>
+    `;
+
+    item.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+      selectPerson(p);
+    });
+
+    searchDropdown.appendChild(item);
+  });
+
+  const rect = input.getBoundingClientRect();
+  searchDropdown.style.top = `${rect.bottom + window.scrollY + 2}px`;
+  searchDropdown.style.left = `${rect.left + window.scrollX}px`;
+  searchDropdown.style.width = `${rect.width}px`;
+  searchDropdown.classList.remove("hidden");
+}
 
   // Always keep On Leave at the very bottom
   const available = currentFilteredList.filter(
