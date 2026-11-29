@@ -1,0 +1,437 @@
+:root {
+  --navy-dark: #0f2942;
+  --navy-mid: #1a4168;
+  --navy-light: #e8f0f8;
+  --bg: #f4f6f9;
+  --card: #ffffff;
+  --border: #d5dce6;
+  --text: #1e293b;
+  --muted: #64748b;
+  --success: #15803d;
+  --danger: #b91c1c;
+  --warning: #b45309;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  font-family: "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* ================= LOGIN SCREEN ================= */
+.login-wrapper {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--navy-dark), var(--navy-mid));
+  padding: 20px;
+}
+
+.login-card {
+  background: var(--card);
+  width: 100%;
+  max-width: 380px;
+  padding: 32px 28px;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}
+
+.login-header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.login-header h1 {
+  color: var(--navy-dark);
+  font-size: 22px;
+  letter-spacing: 1px;
+}
+
+.login-header p {
+  color: var(--muted);
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.form-group {
+  margin-bottom: 14px;
+}
+
+.form-group label {
+  display: block;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--navy-dark);
+  margin-bottom: 5px;
+  text-transform: uppercase;
+}
+
+.form-group input,
+.control-bar input,
+.control-bar select {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 14px;
+  background: #fff;
+}
+
+.form-group input:focus,
+.control-bar input:focus,
+.control-bar select:focus {
+  outline: none;
+  border-color: var(--navy-mid);
+  box-shadow: 0 0 0 2px rgba(26, 65, 104, 0.15);
+}
+
+.error-msg {
+  color: var(--danger);
+  font-size: 13px;
+  margin-top: 10px;
+  text-align: center;
+}
+
+/* ================= BUTTONS ================= */
+.btn {
+  border: none;
+  border-radius: 6px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s, background 0.15s;
+}
+
+.btn:hover { opacity: 0.9; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-sm { padding: 6px 10px; font-size: 12px; }
+.full-width { width: 100%; }
+
+.btn-primary { background: var(--navy-mid); color: #fff; }
+.btn-secondary { background: #475569; color: #fff; }
+.btn-success { background: var(--success); color: #fff; }
+.btn-dark { background: var(--navy-dark); color: #fff; }
+.btn-outline { background: transparent; border: 1px solid #fff; color: #fff; }
+
+/* ================= TOPBAR & CONTROLS ================= */
+.topbar {
+  background: var(--navy-dark);
+  color: #fff;
+  padding: 12px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.brand h2 {
+  font-size: 18px;
+  letter-spacing: 0.8px;
+}
+
+.badge {
+  background: rgba(255, 255, 255, 0.18);
+  padding: 3px 9px;
+  border-radius: 99px;
+  font-size: 12px;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.user-email {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.control-bar {
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.control-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.control-group input[type="date"],
+.control-group select {
+  width: auto;
+  min-width: 150px;
+}
+
+/* ================= TOAST ================= */
+.toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: var(--navy-dark);
+  color: #fff;
+  padding: 10px 18px;
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  z-index: 999;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.toast.success { background: var(--success); }
+.toast.error { background: var(--danger); }
+
+/* ================= TABS ================= */
+.tabs {
+  display: flex;
+  background: #e2e8f0;
+  padding: 8px 20px 0;
+  gap: 6px;
+}
+
+.tab-btn {
+  padding: 10px 18px;
+  border: none;
+  background: #cbd5e1;
+  color: var(--navy-dark);
+  font-weight: 600;
+  border-radius: 8px 8px 0 0;
+  cursor: pointer;
+}
+
+.tab-btn.active {
+  background: var(--bg);
+  color: var(--navy-dark);
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.06);
+}
+
+/* ================= EDITOR ================= */
+.editor-container {
+  max-width: 1150px;
+  margin: 0 auto;
+  padding: 18px 20px 60px;
+}
+
+.tab-content { display: none; }
+.tab-content.active { display: block; }
+
+.meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  background: var(--card);
+  padding: 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+
+.info-banner {
+  background: var(--navy-light);
+  border: 1px solid #bfd3ea;
+  color: var(--navy-dark);
+  padding: 10px 14px;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.section-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  margin-bottom: 16px;
+}
+
+.section-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--navy-dark);
+  border-bottom: 2px solid var(--navy-light);
+  padding-bottom: 6px;
+  margin-bottom: 12px;
+  text-transform: uppercase;
+}
+
+.duty-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 10px 18px;
+}
+
+.duty-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.duty-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  display: flex;
+  justify-content: space-between;
+}
+
+.role-tag {
+  color: var(--navy-mid);
+  font-weight: 700;
+}
+
+.person-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.person-input {
+  width: 100%;
+  padding: 8px 30px 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13px;
+  background: #fff;
+}
+
+.person-input:focus {
+  outline: none;
+  border-color: var(--navy-mid);
+  box-shadow: 0 0 0 2px rgba(26, 65, 104, 0.15);
+}
+
+.person-input.warn-leave {
+  border-color: var(--danger);
+  background: #fef2f2;
+}
+
+.clear-person-btn {
+  position: absolute;
+  right: 6px;
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.clear-person-btn:hover { color: var(--danger); }
+
+/* ================= AUTOCOMPLETE DROPDOWN ================= */
+.search-dropdown {
+  position: absolute;
+  background: #fff;
+  border: 1px solid var(--navy-mid);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  max-height: 260px;
+  overflow-y: auto;
+  z-index: 1000;
+}
+
+.dropdown-item {
+  padding: 8px 12px;
+  cursor: pointer;
+  border-bottom: 1px solid #f1f5f9;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.dropdown-item:hover,
+.dropdown-item.highlighted {
+  background: var(--navy-light);
+}
+
+.dropdown-item.is-leave {
+  background: #fff5f5;
+  opacity: 0.9;
+}
+
+.dropdown-item.is-leave:hover {
+  background: #fee2e2;
+}
+
+.dropdown-main {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.dropdown-sub {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.status-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 99px;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.status-onboard {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.status-leave {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.status-other {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+/* Hide Print Area on Screen */
+#print-area {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .duty-grid { grid-template-columns: 1fr; }
+  .control-bar { position: static; }
+}
