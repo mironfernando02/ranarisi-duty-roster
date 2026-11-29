@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SLNS Ranarisi - Daily Duty Roster</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0f2942" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="print.css" media="print" />
+</head>
+<body>
+
+  <!-- ================= LOGIN SCREEN ================= -->
+  <div id="login-screen" class="login-wrapper">
+    <div class="login-card">
+      <div class="login-header">
+        <h1>SLNS RANARISI</h1>
+        <p>Daily Duty &amp; Fire Party Roster System</p>
+      </div>
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-email">Email</label>
+          <input type="email" id="login-email" required placeholder="officer@navy.lk" />
+        </div>
+        <div class="form-group">
+          <label for="login-password">Password</label>
+          <input type="password" id="login-password" required placeholder="••••••••" />
+        </div>
+        <button type="submit" id="login-btn" class="btn btn-primary full-width">Sign In</button>
+        <p id="login-error" class="error-msg"></p>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================= MAIN APP ================= -->
+  <div id="app-screen" class="app-wrapper hidden">
+    
+    <!-- Top Navigation Bar (Screen Only) -->
+    <header class="topbar no-print">
+      <div class="brand">
+        <h2>SLNS RANARISI</h2>
+        <span id="crew-count-badge" class="badge">Loading crew...</span>
+      </div>
+      <div class="topbar-actions">
+        <span id="user-email-display" class="user-email"></span>
+        <button id="logout-btn" class="btn btn-outline btn-sm">Logout</button>
+      </div>
+    </header>
+
+    <!-- Controls & 30-Day History Bar (Screen Only) -->
+    <section class="control-bar no-print">
+      <div class="control-group">
+        <label for="roster-date"><strong>Date:</strong></label>
+        <input type="date" id="roster-date" />
+
+        <label for="history-select"><strong>Saved (Last 30 Days):</strong></label>
+        <select id="history-select">
+          <option value="">-- Load Saved Roster --</option>
+        </select>
+
+        <button id="duplicate-btn" class="btn btn-secondary btn-sm" title="Copy current data to a new date">
+          Duplicate to Today
+        </button>
+      </div>
+
+      <div class="control-group">
+        <button id="save-btn" class="btn btn-success">Save Roster</button>
+        <button id="print-current-btn" class="btn btn-primary">Download / Print Current Tab (A4)</button>
+        <button id="print-all-btn" class="btn btn-dark">Download / Print Both Pages (2x A4)</button>
+      </div>
+    </section>
+
+    <div id="status-toast" class="toast hidden no-print"></div>
+
+    <!-- Tab Navigation (Screen Only) -->
+    <nav class="tabs no-print">
+      <button class="tab-btn active" data-tab="duty-tab">1. Daily Duty Roster (Page 1)</button>
+      <button class="tab-btn" data-tab="fire-tab">2. Emergency / Fire Party (Page 2)</button>
+    </nav>
+
+    <!-- ================= FORM EDITOR AREA (Screen Only) ================= -->
+    <main class="editor-container no-print">
+      
+      <!-- TAB 1: DAILY DUTY ROSTER EDITOR -->
+      <div id="duty-tab" class="tab-content active">
+        <div class="meta-grid">
+          <div class="form-group">
+            <label for="duty-dress">DRESS</label>
+            <input type="text" id="duty-dress" value="NO 6" />
+          </div>
+          <div class="form-group">
+            <label for="duty-routine">ROUTINE</label>
+            <input type="text" id="duty-routine" value="HARBOUR ROUTINE" />
+          </div>
+        </div>
+
+        <!-- Duty Fields will be dynamically rendered here by app.js -->
+        <div id="duty-form-sections"></div>
+      </div>
+
+      <!-- TAB 2: EMERGENCY / FIRE PARTY EDITOR -->
+      <div id="fire-tab" class="tab-content">
+        <div class="info-banner">
+          Date එක Auto-sync වේ. OOD / Duty ME / Duty Armour වැනි සමාන තනතුරු Auto-copy කිරීමට පහළ button එක භාවිතා කරන්න:
+          <button id="sync-common-btn" class="btn btn-secondary btn-sm">Sync Common Duties from Tab 1</button>
+        </div>
+
+        <!-- Fire Party Fields will be dynamically rendered here by app.js -->
+        <div id="fire-form-sections"></div>
+      </div>
+
+    </main>
+
+    <!-- ================= A4 PRINT / PDF CONTAINERS ================= -->
+    <!-- Print/PDF වෙනකොට හරියටම A4 පිටු 2 විදියට format වෙලා එන්නේ මෙතනින් -->
+    <div id="print-area">
+      <div id="print-page-1" class="a4-page"></div>
+      <div id="print-page-2" class="a4-page"></div>
+    </div>
+
+  </div>
+
+  <!-- Search Dropdown Portal (Floating Autocomplete) -->
+  <div id="search-dropdown" class="search-dropdown hidden no-print"></div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
