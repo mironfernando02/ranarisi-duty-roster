@@ -42,6 +42,7 @@ let activeTab = "duty-tab";
 let activeInput = null;
 let highlightedIndex = -1;
 let currentFilteredList = [];
+let lastRepeatSignature = "";
 
 // ==================== FIELD DEFINITIONS ====================
 const DUTY_SECTIONS = [
@@ -188,8 +189,24 @@ function init() {
   rosterDateInput.value = getTodayISO();
   renderFormSections("duty-form-sections", DUTY_SECTIONS);
   renderFormSections("fire-form-sections", FIRE_SECTIONS);
+  addRepeatBanners();
   setupEventListeners();
   registerServiceWorker();
+}
+
+function addRepeatBanners() {
+  const dutyTab = document.getElementById("duty-tab");
+  const fireTab = document.getElementById("fire-tab");
+
+  const b1 = document.createElement("div");
+  b1.id = "repeat-banner-duty";
+  b1.className = "repeat-banner hidden";
+  dutyTab.prepend(b1);
+
+  const b2 = document.createElement("div");
+  b2.id = "repeat-banner-fire";
+  b2.className = "repeat-banner hidden";
+  fireTab.prepend(b2);
 }
 
 function getTodayISO() {
@@ -209,7 +226,7 @@ function showToast(message, type = "") {
   clearTimeout(statusToast._timer);
   statusToast._timer = setTimeout(() => {
     statusToast.classList.add("hidden");
-  }, 3200);
+  }, 3600);
 }
 
 // ==================== AUTHENTICATION ====================
@@ -299,6 +316,7 @@ function renderFormSections(containerId, sections) {
       const label = document.createElement("label");
       label.className = "duty-label";
       label.setAttribute("for", f.id);
+      label.dataset.dutyLabel = f.label;
       label.innerHTML = `<span>${f.label}</span>${
         f.role ? `<span class="role-tag">${f.role}</span>` : ""
       }`;
@@ -313,8 +331,8 @@ function renderFormSections(containerId, sections) {
       input.autocomplete = "off";
       input.placeholder =
         f.id === "d_ood" || f.id === "f_ood"
-          ? "Search Officer (Rank / Off No / Name)..."
-          : "Type Official No or Name...";
+          ? "Search Officer (Rank / Name / Off No)..."
+          : "Type Name or Official No...";
 
       const clearBtn = document.createElement("button");
       clearBtn.type = "button";
@@ -323,7 +341,8 @@ function renderFormSections(containerId, sections) {
       clearBtn.title = "Clear";
       clearBtn.addEventListener("click", () => {
         input.value = "";
-        input.classList.remove("warn-leave");
+        input.classList.remove("warn-leave", "warn-repeat");
+        checkSamePageRepeats(true);
         input.focus();
       });
 
@@ -339,9 +358,27 @@ function renderFormSections(containerId, sections) {
   });
 }
 
-// ==================== AUTOCOMPLETE SEARCH ====================
+// ==================== FORMAT & AUTOCOMPLETE SEARCH ====================
+// Format: RANK FULL_NAME OFFICIAL_NO
 function formatPersonDisplay(p) {
-  return `${p.rank} ${p.officialNo} ${p.fullName}`.replace(/\s+/g, " ").trim();
+  return `${p.rank} ${p.fullName} ${p.officialNo}`.replace(/\s+/g, " ").trim();
+}
+
+function getDutyLabel(inputId) {
+  const lbl = document.querySelector(`label[for="${inputId}"]`);
+  return lbl ? (lbl.dataset.dutyLabel || lbl.textContent.trim()) : inputId;
+}
+
+function normalizePersonKey(val) {
+  const trimmed = String(val || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!trimmed) return "";
+  const match = personnelList.find(
+    (p) => formatPersonDisplay(p).toLowerCase() === trimmed
+  );
+  if (match) {
+    return `${match.officialNo.toLowerCase().replace(/\s+/g, "")}|${match.fullName.toLowerCase()}`;
+  }
+  return trimmed;
 }
 
 function showDropdownForInput(input) {
@@ -361,7 +398,7 @@ function showDropdownForInput(input) {
     const offNoCompact = offNo.replace(/\s+/g, "");
     const name = p.fullName.toLowerCase();
     const rank = p.rank.toLowerCase();
-    const full = `${rank} ${offNo} ${name}`;
+    const full = `${rank} ${name} ${offNo}`;
     return (
       offNo.includes(query) ||
       offNoCompact.includes(queryNoSpace) ||
@@ -448,6 +485,66 @@ function selectPerson(p) {
   }
   searchDropdown.classList.add("hidden");
   activeInput = null;
+  checkSamePageRepeats(true);
+}
+
+// ==================== SAME-PAGE REPEAT CHECK ====================
+function scanPageForRepeats(containerId, bannerId) {
+  const inputs = Array.from(document.querySelectorAll(`#${containerId} .person-input`));
+  const banner = document.getElementById(bannerId);
+  inputs.forEach((inp) => inp.classList.remove("warn-repeat"));
+
+  const seenMap = new Map();
+  const messages = [];
+  const repeatedInputs = new Set();
+
+  inputs.forEach((inp) => {
+    const raw = inp.value.trim();
+    if (!raw) return;
+    const key = normalizePersonKey(raw);
+    if (!seenMap.has(key)) {
+      seenMap.set(key, [{ id: inp.id, label: getDutyLabel(inp.id), raw, el: inp }]);
+    } else {
+      seenMap.get(key).push({ id: inp.id, label: getDutyLabel(inp.id), raw, el: inp });
+    }
+  });
+
+  seenMap.forEach((entries) => {
+    if (entries.length > 1) {
+      entries.forEach((e) => repeatedInputs.add(e.el));
+      const dutyNames = entries.map((e) => e.label).join(" & ");
+      messages.push(`${entries[0].raw} -> ${dutyNames}`);
+    }
+  });
+
+  repeatedInputs.forEach((el) => el.classList.add("warn-repeat"));
+
+  if (banner) {
+    if (messages.length > 0) {
+      banner.textContent = `Repeat Warning (Same Page): ${messages.join(" | ")}`;
+      banner.classList.remove("hidden");
+    } else {
+      banner.textContent = "";
+      banner.classList.add("hidden");
+    }
+  }
+
+  return messages;
+}
+
+function checkSamePageRepeats(showAlertToast = false) {
+  const dutyRepeats = scanPageForRepeats("duty-form-sections", "repeat-banner-duty");
+  const fireRepeats = scanPageForRepeats("fire-form-sections", "repeat-banner-fire");
+
+  const activeRepeats = activeTab === "duty-tab" ? dutyRepeats : fireRepeats;
+  const sig = `${activeTab}:${activeRepeats.join(";")}`;
+
+  if (activeRepeats.length > 0 && showAlertToast && sig !== lastRepeatSignature) {
+    lastRepeatSignature = sig;
+    showToast(`Repeat Warning: ${activeRepeats[0]}`, "error");
+  } else if (activeRepeats.length === 0) {
+    lastRepeatSignature = "";
+  }
 }
 
 // ==================== SAVE, LOAD & 30-DAY AUTO-DELETE ====================
@@ -475,15 +572,19 @@ function populateFormData(data) {
   document.querySelectorAll(".person-input").forEach((inp) => {
     const val = (data.fields && data.fields[inp.id]) || "";
     inp.value = val;
-    inp.classList.remove("warn-leave");
+    inp.classList.remove("warn-leave", "warn-repeat");
   });
+  lastRepeatSignature = "";
+  checkSamePageRepeats(false);
 }
 
 function clearAllFields() {
   document.querySelectorAll(".person-input").forEach((inp) => {
     inp.value = "";
-    inp.classList.remove("warn-leave");
+    inp.classList.remove("warn-leave", "warn-repeat");
   });
+  lastRepeatSignature = "";
+  checkSamePageRepeats(false);
 }
 
 async function saveCurrentRoster() {
@@ -595,6 +696,7 @@ function syncCommonDuties() {
     }
   });
 
+  checkSamePageRepeats(true);
   showToast(`Synced ${copied} common duties from Tab 1 to Fire Party!`, "success");
 }
 
@@ -698,8 +800,8 @@ function buildPrintPages() {
           <td class="col-person">${val("d_lch")}</td>
         </tr>
         <tr>
-          <td class="col-duty"></td>
-          <td class="col-person"></td>
+          <td class="col-duty">&nbsp;</td>
+          <td class="col-person">&nbsp;</td>
           <td class="col-duty">DUTY ST</td>
           <td class="col-person">${val("d_st")}</td>
         </tr>
@@ -710,25 +812,25 @@ function buildPrintPages() {
           <div>
             <div class="a4-section-bar">GUARD COMMANDER DUTY</div>
             <table class="a4-table">
-              <tr><td class="a4-time-col">0800-1200 / 2000-0001</td><td>${val("d_gc_1")}</td></tr>
-              <tr><td class="a4-time-col">1200-1600 / 0001-0400</td><td>${val("d_gc_2")}</td></tr>
-              <tr><td class="a4-time-col">1600-2000 / 0400-0800</td><td>${val("d_gc_3")}</td></tr>
+              <tr><td class="a4-time-col">0800-1200 / 2000-0001</td><td>${val("d_gc_1") || "&nbsp;"}</td></tr>
+              <tr><td class="a4-time-col">1200-1600 / 0001-0400</td><td>${val("d_gc_2") || "&nbsp;"}</td></tr>
+              <tr><td class="a4-time-col">1600-2000 / 0400-0800</td><td>${val("d_gc_3") || "&nbsp;"}</td></tr>
             </table>
           </div>
 
           <div>
             <div class="a4-section-bar">QUARTER MASTER DUTY</div>
             <table class="a4-table">
-              <tr><td class="a4-time-col">0800-1400 / 2000-0200</td><td>${val("d_qm_1")}</td></tr>
-              <tr><td class="a4-time-col">1400-2000 / 0200-0800</td><td>${val("d_qm_2")}</td></tr>
+              <tr><td class="a4-time-col">0800-1400 / 2000-0200</td><td>${val("d_qm_1") || "&nbsp;"}</td></tr>
+              <tr><td class="a4-time-col">1400-2000 / 0200-0800</td><td>${val("d_qm_2") || "&nbsp;"}</td></tr>
             </table>
           </div>
 
           <div>
             <div class="a4-section-bar">FORECASTLE / QUARTER DECK DUTY</div>
             <table class="a4-table">
-              <tr><td class="a4-time-col">2000-0200</td><td>${val("d_fq_1")}</td></tr>
-              <tr><td class="a4-time-col">0200-0600</td><td>${val("d_fq_2")}</td></tr>
+              <tr><td class="a4-time-col">2000-0200</td><td>${val("d_fq_1") || "&nbsp;"}</td></tr>
+              <tr><td class="a4-time-col">0200-0600</td><td>${val("d_fq_2") || "&nbsp;"}</td></tr>
             </table>
           </div>
         </div>
@@ -781,10 +883,10 @@ function buildPrintPages() {
       </table>
 
       <table class="a4-table">
-        <tr><td class="col-duty" style="width:32%;">OOD</td><td>${val("f_ood")}</td></tr>
-        <tr><td class="col-duty">INCIDENT BOARD MARKER</td><td>${val("f_ibm")}</td></tr>
-        <tr><td class="col-duty">COMMUNICATOR</td><td>${val("f_comm")}</td></tr>
-        <tr><td class="col-duty">MAIN GROUP INCHARGE</td><td>${val("f_mgi")}</td></tr>
+        <tr><td class="col-duty" style="width:32%;">OOD</td><td>${val("f_ood") || "&nbsp;"}</td></tr>
+        <tr><td class="col-duty">INCIDENT BOARD MARKER</td><td>${val("f_ibm") || "&nbsp;"}</td></tr>
+        <tr><td class="col-duty">COMMUNICATOR</td><td>${val("f_comm") || "&nbsp;"}</td></tr>
+        <tr><td class="col-duty">MAIN GROUP INCHARGE</td><td>${val("f_mgi") || "&nbsp;"}</td></tr>
       </table>
 
       <div class="a4-section-bar">ATTACK PARTY / SEARCH PARTY</div>
@@ -823,9 +925,9 @@ function buildPrintPages() {
 
       <div class="a4-section-bar">SPECIAL GROUP</div>
       <table class="a4-table">
-        <tr><td class="col-duty" style="width:28%;">DUTY ME</td><td>${val("f_sp_me")}</td></tr>
-        <tr><td class="col-duty">DUTY EM</td><td>${val("f_sp_em")}</td></tr>
-        <tr><td class="col-duty">DUTY ARMOUR</td><td>${val("f_sp_armour")}</td></tr>
+        <tr><td class="col-duty" style="width:28%;">DUTY ME</td><td>${val("f_sp_me") || "&nbsp;"}</td></tr>
+        <tr><td class="col-duty">DUTY EM</td><td>${val("f_sp_em") || "&nbsp;"}</td></tr>
+        <tr><td class="col-duty">DUTY ARMOUR</td><td>${val("f_sp_armour") || "&nbsp;"}</td></tr>
       </table>
     </div>
     ${renderSignaturesHTML()}
@@ -855,10 +957,11 @@ function setupEventListeners() {
       btn.classList.add("active");
       activeTab = btn.dataset.tab;
       document.getElementById(activeTab).classList.add("active");
+      checkSamePageRepeats(false);
     });
   });
 
-  // Autocomplete delegation
+  // Autocomplete & repeat check delegation
   document.addEventListener("focusin", (e) => {
     if (e.target.classList.contains("person-input")) {
       showDropdownForInput(e.target);
@@ -869,6 +972,13 @@ function setupEventListeners() {
     if (e.target.classList.contains("person-input")) {
       e.target.classList.remove("warn-leave");
       showDropdownForInput(e.target);
+      checkSamePageRepeats(false);
+    }
+  });
+
+  document.addEventListener("focusout", (e) => {
+    if (e.target.classList.contains("person-input")) {
+      checkSamePageRepeats(true);
     }
   });
 
