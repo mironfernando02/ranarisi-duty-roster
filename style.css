@@ -342,6 +342,22 @@ body {
   border-color: var(--danger);
   background: #fef2f2;
 }
+.person-input.warn-repeat {
+  border-color: var(--warning);
+  background: #fffbeb;
+  box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.15);
+}
+
+.repeat-banner {
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  color: #92400e;
+  padding: 9px 14px;
+  border-radius: 8px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  font-weight: 600;
+}
 
 .clear-person-btn {
   position: absolute;
