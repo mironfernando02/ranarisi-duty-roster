@@ -101,7 +101,7 @@ body.print-only-page-2 .a4-page {
 .a4-meta-label {
   font-weight: bold;
   width: 13%;
-  background: #f0f0f0 !important;
+  background: #fff !important;
 }
 
 .a4-meta-val {
@@ -130,7 +130,7 @@ body.print-only-page-2 .a4-page {
 .a4-table .col-duty {
   font-weight: bold;
   width: 19%;
-  background: #f7f7f7 !important;
+  background: #fff !important;
 }
 
 .a4-table .col-person {
@@ -138,7 +138,7 @@ body.print-only-page-2 .a4-page {
 }
 
 .a4-section-bar {
-  background: #e5e5e5 !important;
+  background: #fff !important;
   font-weight: bold;
   text-align: center;
   font-size: 9pt;
