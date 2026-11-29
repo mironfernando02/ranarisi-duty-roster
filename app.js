@@ -18,13 +18,7 @@ import {
   ROSTERS_COLLECTION
 } from "./firebase-config.js";
 
-// ==================== STATE ====================
-let personnelList = [];
-let activeTab = "duty-tab";
-let activeInput = null;
-let highlightedIndex = -1;
-let currentFilteredList = [];
-
+// ==================== STATE & RANK CONFIG ====================
 const RANK_SENIORITY = [
   "ADM", "VADM", "RADM", "CMDE", "CAPT", "CDR", "LCDR", "LT", "SLT", "ASLT", "MID", "OCDT", "OC",
   "MCPO", "FCPO", "CPO", "PO", "LS", "AB", "OD", "REC"
@@ -42,6 +36,12 @@ function getRankIndex(rank) {
   const idx = RANK_SENIORITY.indexOf(String(rank || "").trim().toUpperCase());
   return idx === -1 ? RANK_SENIORITY.length : idx;
 }
+
+let personnelList = [];
+let activeTab = "duty-tab";
+let activeInput = null;
+let highlightedIndex = -1;
+let currentFilteredList = [];
 
 // ==================== FIELD DEFINITIONS ====================
 const DUTY_SECTIONS = [
@@ -264,19 +264,6 @@ async function loadPersonnel() {
       });
     });
 
-    // Sort: On Board first, Other statuses middle, On Leave at the very bottom
-    personnelList.sort((a, b) => {
-      const rankWeight = (status) => {
-        const s = status.toLowerCase();
-        if (s.includes("leave")) return 2;
-        if (s.includes("on board") || s.includes("onboard")) return 0;
-        return 1;
-      };
-      const wDiff = rankWeight(a.status) - rankWeight(b.status);
-      if (wDiff !== 0) return wDiff;
-      return a.fullName.localeCompare(b.fullName);
-    });
-
     const onBoardCount = personnelList.filter(
       (p) => !p.status.toLowerCase().includes("leave")
     ).length;
@@ -324,7 +311,10 @@ function renderFormSections(containerId, sections) {
       input.id = f.id;
       input.className = "person-input";
       input.autocomplete = "off";
-      input.placeholder = "Type Official No or Name...";
+      input.placeholder =
+        f.id === "d_ood" || f.id === "f_ood"
+          ? "Search Officer (Rank / Off No / Name)..."
+          : "Type Official No or Name...";
 
       const clearBtn = document.createElement("button");
       clearBtn.type = "button";
@@ -447,58 +437,6 @@ function showDropdownForInput(input) {
   searchDropdown.classList.remove("hidden");
 }
 
-  // Always keep On Leave at the very bottom
-  const available = currentFilteredList.filter(
-    (p) => !p.status.toLowerCase().includes("leave")
-  );
-  const onLeave = currentFilteredList.filter((p) =>
-    p.status.toLowerCase().includes("leave")
-  );
-  currentFilteredList = [...available, ...onLeave].slice(0, 40);
-
-  if (currentFilteredList.length === 0) {
-    searchDropdown.classList.add("hidden");
-    return;
-  }
-
-  searchDropdown.innerHTML = "";
-  currentFilteredList.forEach((p, idx) => {
-    const isLeave = p.status.toLowerCase().includes("leave");
-    const isOnBoard = p.status.toLowerCase().includes("board");
-
-    const item = document.createElement("div");
-    item.className = `dropdown-item ${isLeave ? "is-leave" : ""}`;
-    item.dataset.index = idx;
-
-    const badgeClass = isLeave
-      ? "status-leave"
-      : isOnBoard
-      ? "status-onboard"
-      : "status-other";
-
-    item.innerHTML = `
-      <div>
-        <div class="dropdown-main">${p.rank} ${p.fullName}</div>
-        <div class="dropdown-sub">${p.officialNo}</div>
-      </div>
-      <span class="status-tag ${badgeClass}">${p.status}</span>
-    `;
-
-    item.addEventListener("mousedown", (e) => {
-      e.preventDefault();
-      selectPerson(p);
-    });
-
-    searchDropdown.appendChild(item);
-  });
-
-  const rect = input.getBoundingClientRect();
-  searchDropdown.style.top = `${rect.bottom + window.scrollY + 2}px`;
-  searchDropdown.style.left = `${rect.left + window.scrollX}px`;
-  searchDropdown.style.width = `${rect.width}px`;
-  searchDropdown.classList.remove("hidden");
-}
-
 function selectPerson(p) {
   if (!activeInput) return;
   activeInput.value = formatPersonDisplay(p);
@@ -530,7 +468,8 @@ function collectFormData() {
 }
 
 function populateFormData(data) {
-  document.getElementById("duty-dress").value = data.dress || "No. 06 - Action Working Dress Blue";
+  document.getElementById("duty-dress").value =
+    data.dress || "No. 06 - Action Working Dress Blue";
   document.getElementById("duty-routine").value = data.routine || "HARBOUR ROUTINE";
 
   document.querySelectorAll(".person-input").forEach((inp) => {
@@ -602,7 +541,7 @@ async function cleanupAndLoadHistory() {
     const deletePromises = [];
 
     snap.forEach((d) => {
-      const docDate = d.id; // Stored as YYYY-MM-DD
+      const docDate = d.id;
       if (docDate < cutoffISO) {
         deletePromises.push(deleteDoc(doc(db, ROSTERS_COLLECTION, docDate)));
       } else {
