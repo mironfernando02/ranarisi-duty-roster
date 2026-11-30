@@ -3,20 +3,7 @@ import {
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {
-  collection,
-  getDocs,
-  doc,
-  getDoc,
-  setDoc,
-  deleteDoc
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {
-  auth,
-  db,
-  PERSONNEL_COLLECTION,
-  ROSTERS_COLLECTION
-} from "./firebase-config.js";
+import { auth, DRIVE_API_URL } from "./firebase-config.js";
 
 // ==================== STATE & RANK CONFIG ====================
 const RANK_SENIORITY = [
@@ -184,6 +171,30 @@ const syncCommonBtn = document.getElementById("sync-common-btn");
 const statusToast = document.getElementById("status-toast");
 const searchDropdown = document.getElementById("search-dropdown");
 
+// ==================== GOOGLE DRIVE API HELPER ====================
+async function callDriveApi(action, extraData = {}) {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Not logged in.");
+  const idToken = await user.getIdToken();
+
+  const response = await fetch(DRIVE_API_URL, {
+    method: "POST",
+    redirect: "follow",
+    headers: { "Content-Type": "text/plain;charset=utf-8" },
+    body: JSON.stringify({ action, idToken, ...extraData })
+  });
+
+  if (!response.ok) {
+    throw new Error(`HTTP error ${response.status}`);
+  }
+
+  const result = await response.json();
+  if (!result.ok) {
+    throw new Error(result.error || "API request failed");
+  }
+  return result;
+}
+
 // ==================== INITIALIZATION ====================
 function init() {
   rosterDateInput.value = getTodayISO();
@@ -235,8 +246,7 @@ onAuthStateChanged(auth, async (user) => {
     loginScreen.classList.add("hidden");
     appScreen.classList.remove("hidden");
     userEmailDisplay.textContent = user.email;
-    await loadPersonnel();
-    await cleanupAndLoadHistory();
+    await Promise.all([loadPersonnel(), cleanupAndLoadHistory()]);
     await loadRosterByDate(rosterDateInput.value, true);
   } else {
     appScreen.classList.add("hidden");
@@ -265,21 +275,12 @@ loginForm.addEventListener("submit", async (e) => {
 
 logoutBtn.addEventListener("click", () => signOut(auth));
 
-// ==================== LOAD PERSONNEL ====================
+// ==================== LOAD PERSONNEL (FROM GOOGLE DRIVE) ====================
 async function loadPersonnel() {
   try {
     crewCountBadge.textContent = "Loading crew...";
-    const snap = await getDocs(collection(db, PERSONNEL_COLLECTION));
-    personnelList = [];
-    snap.forEach((d) => {
-      const data = d.data();
-      personnelList.push({
-        officialNo: String(data.officialNo || "").trim(),
-        fullName: String(data.fullName || "").trim(),
-        rank: String(data.rank || "").trim(),
-        status: String(data.status || "On Board").trim()
-      });
-    });
+    const res = await callDriveApi("getPersonnel");
+    personnelList = Array.isArray(res.personnel) ? res.personnel : [];
 
     const onBoardCount = personnelList.filter(
       (p) => !p.status.toLowerCase().includes("leave")
@@ -288,7 +289,7 @@ async function loadPersonnel() {
   } catch (err) {
     console.error("Failed to load personnel:", err);
     crewCountBadge.textContent = "Error loading crew";
-    showToast("Firestore read error! Check rules/collection name.", "error");
+    showToast(`Drive load error: ${err.message}`, "error");
   }
 }
 
@@ -359,7 +360,6 @@ function renderFormSections(containerId, sections) {
 }
 
 // ==================== FORMAT & AUTOCOMPLETE SEARCH ====================
-// Format: RANK FULL_NAME OFFICIAL_NO
 function formatPersonDisplay(p) {
   return `${p.rank} ${p.fullName} ${p.officialNo}`.replace(/\s+/g, " ").trim();
 }
@@ -408,7 +408,6 @@ function showDropdownForInput(input) {
     );
   });
 
-  // Sort: 1) On Board first, On Leave last  2) Rank seniority  3) Official No
   currentFilteredList.sort((a, b) => {
     const leaveRank = (status) => {
       const s = status.toLowerCase();
@@ -547,7 +546,7 @@ function checkSamePageRepeats(showAlertToast = false) {
   }
 }
 
-// ==================== SAVE, LOAD & 30-DAY AUTO-DELETE ====================
+// ==================== SAVE, LOAD & 150-DAY HISTORY (GOOGLE DRIVE) ====================
 function collectFormData() {
   const data = {
     date: rosterDateInput.value,
@@ -587,6 +586,20 @@ function clearAllFields() {
   checkSamePageRepeats(false);
 }
 
+function updateHistoryDropdown(dates, selectDate = null) {
+  const prevSelection = selectDate !== null ? selectDate : historySelect.value;
+  historySelect.innerHTML = `<option value="">-- Load Saved Roster (${dates.length}) --</option>`;
+  dates.forEach((dt) => {
+    const opt = document.createElement("option");
+    opt.value = dt;
+    opt.textContent = formatDateDots(dt);
+    historySelect.appendChild(opt);
+  });
+  if (dates.includes(prevSelection)) {
+    historySelect.value = prevSelection;
+  }
+}
+
 async function saveCurrentRoster() {
   const dateStr = rosterDateInput.value;
   if (!dateStr) {
@@ -598,13 +611,12 @@ async function saveCurrentRoster() {
   saveBtn.textContent = "Saving...";
   try {
     const payload = collectFormData();
-    await setDoc(doc(db, ROSTERS_COLLECTION, dateStr), payload);
-    showToast(`Roster saved for ${formatDateDots(dateStr)}!`, "success");
-    await cleanupAndLoadHistory();
-    historySelect.value = dateStr;
+    const res = await callDriveApi("saveRoster", { date: dateStr, roster: payload });
+    updateHistoryDropdown(res.dates || [], dateStr);
+    showToast(`Roster saved to Drive for ${formatDateDots(dateStr)}!`, "success");
   } catch (err) {
     console.error("Save error:", err);
-    showToast("Failed to save roster. Check Firestore Rules.", "error");
+    showToast(`Save failed: ${err.message}`, "error");
   } finally {
     saveBtn.disabled = false;
     saveBtn.textContent = "Save Roster";
@@ -614,10 +626,9 @@ async function saveCurrentRoster() {
 async function loadRosterByDate(dateStr, silentIfMissing = false) {
   if (!dateStr) return;
   try {
-    const docRef = doc(db, ROSTERS_COLLECTION, dateStr);
-    const snap = await getDoc(docRef);
-    if (snap.exists()) {
-      populateFormData(snap.data());
+    const res = await callDriveApi("getRoster", { date: dateStr });
+    if (res.roster) {
+      populateFormData(res.roster);
       historySelect.value = dateStr;
       if (!silentIfMissing) {
         showToast(`Loaded roster: ${formatDateDots(dateStr)}`, "success");
@@ -633,44 +644,10 @@ async function loadRosterByDate(dateStr, silentIfMissing = false) {
 
 async function cleanupAndLoadHistory() {
   try {
-    const snap = await getDocs(collection(db, ROSTERS_COLLECTION));
-    const cutoff = new Date();
-    cutoff.setDate(cutoff.getDate() - 30);
-    const cutoffISO = cutoff.toISOString().split("T")[0];
-
-    const validDates = [];
-    const deletePromises = [];
-
-    snap.forEach((d) => {
-      const docDate = d.id;
-      if (docDate < cutoffISO) {
-        deletePromises.push(deleteDoc(doc(db, ROSTERS_COLLECTION, docDate)));
-      } else {
-        validDates.push(docDate);
-      }
-    });
-
-    if (deletePromises.length > 0) {
-      await Promise.all(deletePromises);
-      console.log(`Auto-deleted ${deletePromises.length} roster(s) older than 30 days.`);
-    }
-
-    validDates.sort((a, b) => b.localeCompare(a));
-
-    const prevSelection = historySelect.value;
-    historySelect.innerHTML = `<option value="">-- Load Saved Roster (${validDates.length}) --</option>`;
-    validDates.forEach((dt) => {
-      const opt = document.createElement("option");
-      opt.value = dt;
-      opt.textContent = formatDateDots(dt);
-      historySelect.appendChild(opt);
-    });
-
-    if (validDates.includes(prevSelection)) {
-      historySelect.value = prevSelection;
-    }
+    const res = await callDriveApi("getHistory");
+    updateHistoryDropdown(res.dates || []);
   } catch (err) {
-    console.error("History / Auto-delete error:", err);
+    console.error("History load error:", err);
   }
 }
 
@@ -949,7 +926,6 @@ function triggerPrint(mode) {
 
 // ==================== EVENT LISTENERS ====================
 function setupEventListeners() {
-  // Tabs
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
@@ -961,7 +937,6 @@ function setupEventListeners() {
     });
   });
 
-  // Autocomplete & repeat check delegation
   document.addEventListener("focusin", (e) => {
     if (e.target.classList.contains("person-input")) {
       showDropdownForInput(e.target);
@@ -1009,7 +984,6 @@ function setupEventListeners() {
     }
   });
 
-  // Buttons & Controls
   saveBtn.addEventListener("click", saveCurrentRoster);
   syncCommonBtn.addEventListener("click", syncCommonDuties);
   printCurrentBtn.addEventListener("click", () => triggerPrint("current"));
