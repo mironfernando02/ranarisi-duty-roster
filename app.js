@@ -31,6 +31,94 @@ let highlightedIndex = -1;
 let currentFilteredList = [];
 let lastRepeatSignature = "";
 
+// ==================== DATE & EFFECTIVE STATUS ENGINE (MATCHES HARD-LINE) ====================
+function addDaysToDateStr(dateStr, daysToAdd) {
+  if (!dateStr || isNaN(daysToAdd)) return "";
+  const parts = String(dateStr).split("-").map(Number);
+  if (parts.length !== 3 || parts.some(isNaN)) return "";
+  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + Number(daysToAdd)));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+function getLeaveEndDate(p) {
+  const days = parseInt(p.leaveDays, 10);
+  if (p.leaveStartDate && !isNaN(days) && days >= 1) {
+    return addDaysToDateStr(p.leaveStartDate, days - 1);
+  }
+  if (p.travelingDate) return addDaysToDateStr(p.travelingDate, -1);
+  return "";
+}
+
+function getTravelHomeDate(p) {
+  if (p.status !== "On Leave") return "";
+  if (p.travelHomeDate) return p.travelHomeDate;
+  if (p.leaveStartDate) return addDaysToDateStr(p.leaveStartDate, -1);
+  return "";
+}
+
+function getTravelShipDate(p) {
+  if (p.status !== "On Leave") return "";
+  if (p.travelingDate) return p.travelingDate;
+  const days = parseInt(p.leaveDays, 10);
+  if (p.leaveStartDate && !isNaN(days) && days >= 1) {
+    return addDaysToDateStr(p.leaveStartDate, days);
+  }
+  return "";
+}
+
+function getEffectiveState(p, refDate) {
+  let effStatus = p.status || "On Board";
+  let isScheduledLeave = false;
+  let scheduledLeaveType = "";
+
+  const travelHome = getTravelHomeDate(p);
+  const leaveEnd = getLeaveEndDate(p);
+  const travelShip = getTravelShipDate(p);
+
+  if (p.status === "On Leave") {
+    if (travelHome && refDate < travelHome) {
+      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
+      isScheduledLeave = true;
+      scheduledLeaveType = "On Leave";
+    } else if (travelShip && refDate > travelShip) {
+      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
+    }
+  } else if (p.status === "Sick Leave") {
+    if (p.leaveStartDate && refDate < p.leaveStartDate) {
+      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
+      isScheduledLeave = true;
+      scheduledLeaveType = "Sick Leave";
+    } else if (leaveEnd && refDate > leaveEnd) {
+      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
+    }
+  } else if (p.status === "Weekend Leave") {
+    if (p.leaveStartDate && refDate < p.leaveStartDate) {
+      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
+      isScheduledLeave = true;
+      scheduledLeaveType = "Weekend Leave";
+    } else if (leaveEnd && refDate > leaveEnd) {
+      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
+    }
+  }
+
+  return { effStatus, isScheduledLeave, scheduledLeaveType };
+}
+
+function getActiveRosterDate() {
+  return rosterDateInput.value || getTodayISO();
+}
+
+function updateCrewCountBadge() {
+  if (!personnelList.length) return;
+  const refDate = getActiveRosterDate();
+  const onBoardCount = personnelList.filter((p) => {
+    const { effStatus } = getEffectiveState(p, refDate);
+    return effStatus.toLowerCase() === "on board";
+  }).length;
+
+  crewCountBadge.textContent = `Crew: ${personnelList.length} (On Board: ${onBoardCount})`;
+}
+
 // ==================== FIELD DEFINITIONS ====================
 const DUTY_SECTIONS = [
   {
@@ -281,11 +369,7 @@ async function loadPersonnel() {
     crewCountBadge.textContent = "Loading crew...";
     const res = await callDriveApi("getPersonnel");
     personnelList = Array.isArray(res.personnel) ? res.personnel : [];
-
-    const onBoardCount = personnelList.filter(
-      (p) => !p.status.toLowerCase().includes("leave")
-    ).length;
-    crewCountBadge.textContent = `Crew: ${personnelList.length} (Available: ${onBoardCount})`;
+    updateCrewCountBadge();
   } catch (err) {
     console.error("Failed to load personnel:", err);
     crewCountBadge.textContent = "Error loading crew";
@@ -384,45 +468,51 @@ function normalizePersonKey(val) {
 function showDropdownForInput(input) {
   activeInput = input;
   highlightedIndex = -1;
+  const refDate = getActiveRosterDate();
   const query = input.value.trim().toLowerCase();
   const queryNoSpace = query.replace(/\s+/g, "");
   const isOodField = input.id === "d_ood" || input.id === "f_ood";
 
-  currentFilteredList = personnelList.filter((p) => {
-    if (isOodField && !isOfficerRank(p.rank)) {
-      return false;
-    }
+  currentFilteredList = personnelList
+    .filter((p) => {
+      if (isOodField && !isOfficerRank(p.rank)) {
+        return false;
+      }
 
-    if (!query) return true;
-    const offNo = p.officialNo.toLowerCase();
-    const offNoCompact = offNo.replace(/\s+/g, "");
-    const name = p.fullName.toLowerCase();
-    const rank = p.rank.toLowerCase();
-    const full = `${rank} ${name} ${offNo}`;
-    return (
-      offNo.includes(query) ||
-      offNoCompact.includes(queryNoSpace) ||
-      name.includes(query) ||
-      rank.includes(query) ||
-      full.includes(query)
-    );
-  });
+      if (!query) return true;
+      const offNo = p.officialNo.toLowerCase();
+      const offNoCompact = offNo.replace(/\s+/g, "");
+      const name = p.fullName.toLowerCase();
+      const rank = p.rank.toLowerCase();
+      const full = `${rank} ${name} ${offNo}`;
+      return (
+        offNo.includes(query) ||
+        offNoCompact.includes(queryNoSpace) ||
+        name.includes(query) ||
+        rank.includes(query) ||
+        full.includes(query)
+      );
+    })
+    .map((p) => ({
+      person: p,
+      state: getEffectiveState(p, refDate)
+    }));
 
   currentFilteredList.sort((a, b) => {
-    const leaveRank = (status) => {
+    const statusOrder = (status) => {
       const s = status.toLowerCase();
+      if (s === "on board") return 0;
       if (s.includes("leave")) return 2;
-      if (s.includes("on board") || s.includes("onboard")) return 0;
-      return 1;
+      return 1; // Temp Attached / other
     };
 
-    const lDiff = leaveRank(a.status) - leaveRank(b.status);
-    if (lDiff !== 0) return lDiff;
+    const sDiff = statusOrder(a.state.effStatus) - statusOrder(b.state.effStatus);
+    if (sDiff !== 0) return sDiff;
 
-    const rDiff = getRankIndex(a.rank) - getRankIndex(b.rank);
+    const rDiff = getRankIndex(a.person.rank) - getRankIndex(b.person.rank);
     if (rDiff !== 0) return rDiff;
 
-    return a.officialNo.localeCompare(b.officialNo, undefined, {
+    return a.person.officialNo.localeCompare(b.person.officialNo, undefined, {
       numeric: true,
       sensitivity: "base"
     });
@@ -436,9 +526,10 @@ function showDropdownForInput(input) {
   }
 
   searchDropdown.innerHTML = "";
-  currentFilteredList.forEach((p, idx) => {
-    const isLeave = p.status.toLowerCase().includes("leave");
-    const isOnBoard = p.status.toLowerCase().includes("board");
+  currentFilteredList.forEach(({ person: p, state }, idx) => {
+    const effStatus = state.effStatus;
+    const isLeave = effStatus.toLowerCase().includes("leave");
+    const isOnBoard = effStatus.toLowerCase() === "on board";
 
     const item = document.createElement("div");
     item.className = `dropdown-item ${isLeave ? "is-leave" : ""}`;
@@ -450,17 +541,21 @@ function showDropdownForInput(input) {
       ? "status-onboard"
       : "status-other";
 
+    const statusText = state.isScheduledLeave
+      ? `${effStatus} • Next Leave`
+      : effStatus;
+
     item.innerHTML = `
       <div>
-        <div class="dropdown-main">${p.rank} ${p.fullName}</div>
-        <div class="dropdown-sub">${p.officialNo}</div>
+        <div class="dropdown-main">${escapeHtml(p.rank)} ${escapeHtml(p.fullName)}</div>
+        <div class="dropdown-sub">${escapeHtml(p.officialNo)}</div>
       </div>
-      <span class="status-tag ${badgeClass}">${p.status}</span>
+      <span class="status-tag ${badgeClass}">${escapeHtml(statusText)}</span>
     `;
 
     item.addEventListener("mousedown", (e) => {
       e.preventDefault();
-      selectPerson(p);
+      selectPerson(p, effStatus);
     });
 
     searchDropdown.appendChild(item);
@@ -473,15 +568,21 @@ function showDropdownForInput(input) {
   searchDropdown.classList.remove("hidden");
 }
 
-function selectPerson(p) {
+function selectPerson(p, effStatus) {
   if (!activeInput) return;
+  const statusStr = effStatus || getEffectiveState(p, getActiveRosterDate()).effStatus;
   activeInput.value = formatPersonDisplay(p);
-  if (p.status.toLowerCase().includes("leave")) {
+
+  if (statusStr.toLowerCase().includes("leave")) {
     activeInput.classList.add("warn-leave");
-    showToast(`Warning: ${p.fullName} is currently "${p.status}"!`, "error");
+    showToast(`Warning: ${p.fullName} is "${statusStr}" on ${formatDateDots(getActiveRosterDate())}!`, "error");
+  } else if (statusStr.toLowerCase().includes("attach")) {
+    activeInput.classList.add("warn-leave");
+    showToast(`Warning: ${p.fullName} is "${statusStr}"!`, "error");
   } else {
     activeInput.classList.remove("warn-leave");
   }
+
   searchDropdown.classList.add("hidden");
   activeInput = null;
   checkSamePageRepeats(true);
@@ -684,7 +785,7 @@ function val(id) {
 }
 
 function escapeHtml(str) {
-  return str
+  return String(str ?? "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -972,7 +1073,8 @@ function setupEventListeners() {
       updateHighlight(items);
     } else if (e.key === "Enter" && highlightedIndex >= 0) {
       e.preventDefault();
-      selectPerson(currentFilteredList[highlightedIndex]);
+      const chosen = currentFilteredList[highlightedIndex];
+      selectPerson(chosen.person, chosen.state.effStatus);
     } else if (e.key === "Escape") {
       searchDropdown.classList.add("hidden");
     }
@@ -990,12 +1092,14 @@ function setupEventListeners() {
   printAllBtn.addEventListener("click", () => triggerPrint("all"));
 
   rosterDateInput.addEventListener("change", () => {
+    updateCrewCountBadge();
     loadRosterByDate(rosterDateInput.value, false);
   });
 
   historySelect.addEventListener("change", () => {
     if (historySelect.value) {
       rosterDateInput.value = historySelect.value;
+      updateCrewCountBadge();
       loadRosterByDate(historySelect.value, false);
     }
   });
@@ -1004,6 +1108,7 @@ function setupEventListeners() {
     const today = getTodayISO();
     rosterDateInput.value = today;
     historySelect.value = "";
+    updateCrewCountBadge();
     showToast(`Copied to ${formatDateDots(today)}. Click "Save Roster" to store it.`, "success");
   });
 }
