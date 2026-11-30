@@ -1,7 +1,6 @@
-// Firebase SDK v10 (Browser / GitHub Pages CDN)
+// Firebase Auth SDK v10 (Login සඳහා පමණයි)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { initializeFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyBskxCjh93LyX7G0g_U5KtdTkbnJ7pUYbc",
@@ -12,13 +11,7 @@ const firebaseConfig = {
   appId: "1:655285227110:web:2b9ba0bcb7389bd3da67a7"
 };
 
-export const PERSONNEL_COLLECTION = "hardline_personnel";
-export const ROSTERS_COLLECTION = "daily_duty_rosters";
+export const DRIVE_API_URL = "https://script.google.com/macros/s/AKfycbxTQooMx5ETliC4U_37Mvk0GaSpNCYT5VhiiVJF0k3uD4gwsd4NSRgml2IpA5sRZHqv/exec";
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
-
-// Firefox / Proxy / Office Firewall වල Firestore offline error එක නවත්තන්න:
-export const db = initializeFirestore(app, {
-  experimentalForceLongPolling: true
-});
