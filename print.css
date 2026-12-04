@@ -1,6 +1,7 @@
 @page {
   size: auto;
-  margin: 0;
+  /* Top: 8mm | Right: 10mm | Bottom: 25.4mm (1 inch) | Left: 12mm */
+  margin: 8mm 10mm 25.4mm 12mm;
 }
 
 * {
@@ -14,9 +15,14 @@
 }
 
 html,
-body {
-  width: 100%;
+body,
+#app-screen,
+#print-area {
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
   background: #fff !important;
+  overflow: visible !important;
 }
 
 .no-print,
@@ -35,33 +41,48 @@ body {
   display: block !important;
 }
 
-/* Single-Tab Print Controls */
-body.print-only-page-1 #print-page-2 {
+/* ================= PRINT MODE CONTROLS ================= */
+/* Default (Print Both Pages = Page 1 & Page 2 only) */
+#print-page-3 {
   display: none !important;
 }
 
-body.print-only-page-2 #print-page-1 {
+body.print-only-page-1 #print-page-2,
+body.print-only-page-1 #print-page-3 {
   display: none !important;
+}
+
+body.print-only-page-2 #print-page-1,
+body.print-only-page-2 #print-page-3 {
+  display: none !important;
+}
+
+body.print-only-page-3 #print-page-1,
+body.print-only-page-3 #print-page-2 {
+  display: none !important;
+}
+
+body.print-only-page-3 #print-page-3 {
+  display: flex !important;
 }
 
 body.print-only-page-1 .a4-page,
-body.print-only-page-2 .a4-page {
+body.print-only-page-2 .a4-page,
+body.print-only-page-3 .a4-page {
   page-break-after: auto !important;
   break-after: auto !important;
 }
 
-/* ================= AUTO-FIT PAGE CONTAINER ================= */
-/* තෝරන ඕනෑම Paper Size එකකට (A4, Letter, Legal, A5) Auto adjust වේ */
-/* Bottom padding 25.4mm = හරියටම අඟල් 1 (1 inch) */
+/* ================= PAGE CONTAINER ================= */
 .a4-page {
   width: 100%;
-  height: 99vh;
-  padding: 8mm 8mm 25.4mm 8mm;
+  max-width: 100%;
+  height: 256mm;
+  padding: 0;
   margin: 0 auto;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  overflow: hidden;
   page-break-after: always;
   break-after: page;
 }
@@ -71,6 +92,14 @@ body.print-only-page-2 .a4-page {
   break-after: auto;
 }
 
+/* Tracker Report (Multi-page safe) */
+.a4-page.tracker-print-page {
+  height: auto !important;
+  min-height: 256mm;
+  display: flex;
+  flex-direction: column;
+}
+
 .a4-body {
   flex: 1;
 }
@@ -78,12 +107,19 @@ body.print-only-page-2 .a4-page {
 /* ================= HEADER ================= */
 .a4-title {
   text-align: center;
-  font-size: 15pt;
+  font-size: 14.5pt;
   font-weight: bold;
   text-decoration: underline;
   letter-spacing: 0.5px;
   margin-bottom: 5px;
   text-transform: uppercase;
+}
+
+.a4-subtitle {
+  text-align: center;
+  font-size: 10pt;
+  font-weight: bold;
+  margin-bottom: 8px;
 }
 
 .a4-meta-table {
@@ -101,12 +137,12 @@ body.print-only-page-2 .a4-page {
 
 .a4-meta-label {
   font-weight: bold;
-  width: 13%;
+  width: 14%;
   background: #fff !important;
 }
 
 .a4-meta-val {
-  width: 37%;
+  width: 36%;
   font-weight: bold;
 }
 
@@ -119,6 +155,15 @@ body.print-only-page-2 .a4-page {
   font-size: 9pt;
 }
 
+.a4-table thead {
+  display: table-header-group;
+}
+
+.a4-table tr {
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
 .a4-table th,
 .a4-table td {
   border: 1px solid #000 !important;
@@ -128,14 +173,20 @@ body.print-only-page-2 .a4-page {
   overflow-wrap: break-word;
 }
 
+.a4-table th {
+  font-weight: bold;
+  text-align: center;
+  background: #f1f5f9 !important;
+}
+
 .a4-table .col-duty {
   font-weight: bold;
-  width: 19%;
+  width: 20%;
   background: #fff !important;
 }
 
 .a4-table .col-person {
-  width: 31%;
+  width: 30%;
 }
 
 .a4-section-bar {
@@ -172,7 +223,7 @@ body.print-only-page-2 .a4-page {
 }
 
 .a4-time-col {
-  width: 36%;
+  width: 37%;
   font-weight: bold;
   font-size: 8.5pt;
 }
@@ -183,9 +234,21 @@ body.print-only-page-2 .a4-page {
   font-weight: bold;
 }
 
-/* ================= SIGNATURES (Fixed 1" from bottom) ================= */
+/* Tracker Print Table Tweaks */
+.tracker-print-table {
+  table-layout: auto;
+  font-size: 8.5pt;
+}
+
+.tracker-print-table td.num-col {
+  text-align: center;
+  font-weight: bold;
+}
+
+/* ================= SIGNATURES ================= */
 .a4-signatures {
   margin-top: auto;
+  padding-top: 16px;
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
@@ -213,7 +276,7 @@ body.print-only-page-2 .a4-page {
 /* ================= SMALL PAPER SIZES (A5 / Half-page) ================= */
 @media print and (max-width: 165mm) {
   .a4-page {
-    padding: 5mm 5mm 18mm 5mm;
+    height: auto;
   }
 
   .a4-title {
