@@ -28,11 +28,19 @@ function getRankIndex(rank) {
 
 let personnelList = [];
 let customDuties = normalizeCustomDuties(loadCachedCustomDuties());
+let savedRosterDates = new Set();
 let activeTab = "duty-tab";
 let activeInput = null;
 let highlightedIndex = -1;
 let currentFilteredList = [];
 let lastRepeatSignature = "";
+
+// Tab 3 (Tracker) State
+let allRostersCache = {};
+let allRostersLoaded = false;
+let trackerSelectedKey = "";
+let lastComputedSummary = [];
+let lastComputedPeriodLabel = "";
 
 // ==================== FIELD DEFINITIONS ====================
 const DUTY_SECTIONS = [
@@ -64,23 +72,23 @@ const DUTY_SECTIONS = [
   {
     title: "Guard Commander Duty",
     fields: [
-      { id: "d_gc_1", label: "0800-1200 / 2000-0001" },
-      { id: "d_gc_2", label: "1200-1600 / 0001-0400" },
-      { id: "d_gc_3", label: "1600-2000 / 0400-0800" }
+      { id: "d_gc_1", label: "0800-1200 / 2000-0001", trackerLabel: "GC (0800-1200/2000-0001)" },
+      { id: "d_gc_2", label: "1200-1600 / 0001-0400", trackerLabel: "GC (1200-1600/0001-0400)" },
+      { id: "d_gc_3", label: "1600-2000 / 0400-0800", trackerLabel: "GC (1600-2000/0400-0800)" }
     ]
   },
   {
     title: "Quarter Master Duty",
     fields: [
-      { id: "d_qm_1", label: "0800-1400 / 2000-0200" },
-      { id: "d_qm_2", label: "1400-2000 / 0200-0800" }
+      { id: "d_qm_1", label: "0800-1400 / 2000-0200", trackerLabel: "QM (0800-1400/2000-0200)" },
+      { id: "d_qm_2", label: "1400-2000 / 0200-0800", trackerLabel: "QM (1400-2000/0200-0800)" }
     ]
   },
   {
     title: "Forecastle / Quarter Deck Duty",
     fields: [
-      { id: "d_fq_1", label: "2000-0200" },
-      { id: "d_fq_2", label: "0200-0600" }
+      { id: "d_fq_1", label: "2000-0200", trackerLabel: "FC/QD (2000-0200)" },
+      { id: "d_fq_2", label: "0200-0600", trackerLabel: "FC/QD (0200-0600)" }
     ]
   },
   {
@@ -99,60 +107,75 @@ const FIRE_SECTIONS = [
   {
     title: "Command & Control",
     fields: [
-      { id: "f_ood", label: "OOD" },
-      { id: "f_ibm", label: "INCIDENT BOARD MARKER" },
-      { id: "f_comm", label: "COMMUNICATOR" },
-      { id: "f_mgi", label: "MAIN GROUP INCHARGE" }
+      { id: "f_ood", label: "OOD", trackerLabel: "OOD (Fire)" },
+      { id: "f_ibm", label: "INCIDENT BOARD MARKER", trackerLabel: "Incident Board Marker" },
+      { id: "f_comm", label: "COMMUNICATOR", trackerLabel: "Communicator" },
+      { id: "f_mgi", label: "MAIN GROUP INCHARGE", trackerLabel: "Main Group Incharge" }
     ]
   },
   {
     title: "Attack Party / Search Party",
     fields: [
-      { id: "f_atk_1", label: "MEMBER 1" },
-      { id: "f_atk_2", label: "MEMBER 2" }
+      { id: "f_atk_1", label: "MEMBER 1", trackerLabel: "Attack Party" },
+      { id: "f_atk_2", label: "MEMBER 2", trackerLabel: "Attack Party" }
     ]
   },
   {
     title: "Support / Repair Party & Shoring Party",
     fields: [
-      { id: "f_sup_1", label: "MEMBER 1", role: "(T/L)" },
-      { id: "f_sup_2", label: "MEMBER 2", role: "(F/F)" },
-      { id: "f_sup_3", label: "MEMBER 3", role: "(W/W)" },
-      { id: "f_sup_4", label: "MEMBER 4", role: "(H/T)" }
+      { id: "f_sup_1", label: "MEMBER 1", role: "(T/L)", trackerLabel: "Support Party (T/L)" },
+      { id: "f_sup_2", label: "MEMBER 2", role: "(F/F)", trackerLabel: "Support Party (F/F)" },
+      { id: "f_sup_3", label: "MEMBER 3", role: "(W/W)", trackerLabel: "Support Party (W/W)" },
+      { id: "f_sup_4", label: "MEMBER 4", role: "(H/T)", trackerLabel: "Support Party (H/T)" }
     ]
   },
   {
     title: "BA Control",
     fields: [
-      { id: "f_ba_1", label: "BA CONTROLLER" }
+      { id: "f_ba_1", label: "BA CONTROLLER", trackerLabel: "BA Controller" }
     ]
   },
   {
     title: "Containment Group",
     fields: [
-      { id: "f_con_1", label: "MEMBER 1" },
-      { id: "f_con_2", label: "MEMBER 2" },
-      { id: "f_con_3", label: "MEMBER 3" },
-      { id: "f_con_4", label: "MEMBER 4" }
+      { id: "f_con_1", label: "MEMBER 1", trackerLabel: "Containment Group" },
+      { id: "f_con_2", label: "MEMBER 2", trackerLabel: "Containment Group" },
+      { id: "f_con_3", label: "MEMBER 3", trackerLabel: "Containment Group" },
+      { id: "f_con_4", label: "MEMBER 4", trackerLabel: "Containment Group" }
     ]
   },
   {
     title: "First Aid Party",
     fields: [
-      { id: "f_fa_1", label: "MEMBER 1" },
-      { id: "f_fa_2", label: "MEMBER 2" },
-      { id: "f_fa_3", label: "MEMBER 3" }
+      { id: "f_fa_1", label: "MEMBER 1", trackerLabel: "First Aid (Fire)" },
+      { id: "f_fa_2", label: "MEMBER 2", trackerLabel: "First Aid (Fire)" },
+      { id: "f_fa_3", label: "MEMBER 3", trackerLabel: "First Aid (Fire)" }
     ]
   },
   {
     title: "Special Group",
     fields: [
-      { id: "f_sp_me", label: "DUTY ME" },
-      { id: "f_sp_em", label: "DUTY EM" },
-      { id: "f_sp_armour", label: "DUTY ARMOUR" }
+      { id: "f_sp_me", label: "DUTY ME", trackerLabel: "Special Grp: ME" },
+      { id: "f_sp_em", label: "DUTY EM", trackerLabel: "Special Grp: EM" },
+      { id: "f_sp_armour", label: "DUTY ARMOUR", trackerLabel: "Special Grp: Armour" }
     ]
   }
 ];
+
+// Fast lookup maps for Tracker
+const DAILY_FIELD_LABEL_MAP = {};
+DUTY_SECTIONS.forEach((sec) => {
+  sec.fields.forEach((f) => {
+    DAILY_FIELD_LABEL_MAP[f.id] = f.trackerLabel || f.label;
+  });
+});
+
+const FIRE_FIELD_LABEL_MAP = {};
+FIRE_SECTIONS.forEach((sec) => {
+  sec.fields.forEach((f) => {
+    FIRE_FIELD_LABEL_MAP[f.id] = f.trackerLabel || f.label;
+  });
+});
 
 // ==================== DOM ELEMENTS ====================
 const loginScreen = document.getElementById("login-screen");
@@ -174,13 +197,31 @@ const syncCommonBtn = document.getElementById("sync-common-btn");
 const statusToast = document.getElementById("status-toast");
 const searchDropdown = document.getElementById("search-dropdown");
 
+// Tab 3 (Tracker) DOM Elements
+const trackerRangeSelect = document.getElementById("tracker-range");
+const trackerCustomDatesWrap = document.getElementById("tracker-custom-dates");
+const trackerCustomDatesToWrap = document.getElementById("tracker-custom-dates-to");
+const trackerFromInput = document.getElementById("tracker-from");
+const trackerToInput = document.getElementById("tracker-to");
+const trackerPersonSelect = document.getElementById("tracker-person-select");
+const trackerRefreshBtn = document.getElementById("tracker-refresh-btn");
+const trackerPrintPersonBtn = document.getElementById("tracker-print-person-btn");
+const trackerPrintSummaryBtn = document.getElementById("tracker-print-summary-btn");
+const trackerStatusBar = document.getElementById("tracker-status-bar");
+const trackerPersonSection = document.getElementById("tracker-person-section");
+const trackerPersonTitle = document.getElementById("tracker-person-title");
+const trackerPersonStats = document.getElementById("tracker-person-stats");
+const trackerPersonTbody = document.getElementById("tracker-person-tbody");
+const trackerSummarySearch = document.getElementById("tracker-summary-search");
+const trackerSummarySort = document.getElementById("tracker-summary-sort");
+const trackerSummaryTbody = document.getElementById("tracker-summary-tbody");
+
 // ==================== CUSTOM DUTIES NORMALIZER & CACHE ====================
 function normalizeCustomDuties(list) {
   if (!Array.isArray(list)) return [];
   return list
     .map((item) => {
       if (!item || typeof item !== "object") return null;
-      // New grouped format: { id, title, slots: [{ id, time }] }
       if (item.title && Array.isArray(item.slots)) {
         return {
           id: String(item.id || `spg_${Date.now()}`),
@@ -191,7 +232,6 @@ function normalizeCustomDuties(list) {
           }))
         };
       }
-      // Backward compatibility for old flat format: { id, label }
       if (item.label) {
         const id = String(item.id || `d_sp_${Date.now()}`);
         return {
@@ -246,7 +286,12 @@ async function callDriveApi(action, extraData = {}) {
 
 // ==================== INITIALIZATION ====================
 function init() {
-  rosterDateInput.value = getTodayISO();
+  const today = getTodayISO();
+  rosterDateInput.value = today;
+  if (trackerFromInput && trackerToInput) {
+    trackerFromInput.value = `${today.slice(0, 7)}-01`;
+    trackerToInput.value = today;
+  }
   renderFormSections("duty-form-sections", DUTY_SECTIONS);
   renderSpecialDutiesSection();
   renderFormSections("fire-form-sections", FIRE_SECTIONS);
@@ -276,6 +321,12 @@ function getTodayISO() {
   return new Date(now - offset).toISOString().split("T")[0];
 }
 
+function shiftDateISO(isoDate, deltaDays) {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().split("T")[0];
+}
+
 function formatDateDots(isoDate) {
   if (!isoDate) return "";
   return isoDate.replaceAll("-", ".");
@@ -301,6 +352,8 @@ onAuthStateChanged(auth, async (user) => {
   } else {
     appScreen.classList.add("hidden");
     loginScreen.classList.remove("hidden");
+    allRostersLoaded = false;
+    allRostersCache = {};
   }
 });
 
@@ -336,6 +389,8 @@ async function loadPersonnel() {
       (p) => !p.status.toLowerCase().includes("leave")
     ).length;
     crewCountBadge.textContent = `Crew: ${personnelList.length} (Available: ${onBoardCount})`;
+
+    populateTrackerPersonDropdown();
   } catch (err) {
     console.error("Failed to load personnel:", err);
     crewCountBadge.textContent = "Error loading crew";
@@ -423,7 +478,6 @@ function renderSpecialDutiesSection() {
   const dutyTab = document.getElementById("duty-tab");
   let card = document.getElementById("special-duties-card");
 
-  // Preserve typed person values before re-render
   const currentValues = {};
   if (card) {
     card.querySelectorAll(".person-input").forEach((inp) => {
@@ -443,7 +497,6 @@ function renderSpecialDutiesSection() {
   title.textContent = "Special Duties (Permanent — Add Duty & Time Slots)";
   card.appendChild(title);
 
-  // Add new Special Duty group bar
   const addBar = document.createElement("div");
   addBar.className = "special-add-bar";
 
@@ -469,7 +522,6 @@ function renderSpecialDutiesSection() {
   addBar.appendChild(addBtn);
   card.appendChild(addBar);
 
-  // List of Special Duty groups
   const listWrap = document.createElement("div");
   listWrap.className = "special-groups-list";
 
@@ -484,7 +536,6 @@ function renderSpecialDutiesSection() {
       const box = document.createElement("div");
       box.className = "special-group-box";
 
-      // Header
       const header = document.createElement("div");
       header.className = "special-group-header";
 
@@ -513,7 +564,6 @@ function renderSpecialDutiesSection() {
       header.appendChild(actions);
       box.appendChild(header);
 
-      // Slots
       const slotsWrap = document.createElement("div");
       slotsWrap.className = "special-slots-wrap";
 
@@ -822,7 +872,8 @@ function checkSamePageRepeats(showAlertToast = false) {
   const dutyRepeats = scanPageForRepeats("duty-tab", "repeat-banner-duty");
   const fireRepeats = scanPageForRepeats("fire-tab", "repeat-banner-fire");
 
-  const activeRepeats = activeTab === "duty-tab" ? dutyRepeats : fireRepeats;
+  const activeRepeats =
+    activeTab === "duty-tab" ? dutyRepeats : activeTab === "fire-tab" ? fireRepeats : [];
   const sig = `${activeTab}:${activeRepeats.join(";")}`;
 
   if (activeRepeats.length > 0 && showAlertToast && sig !== lastRepeatSignature) {
@@ -873,18 +924,14 @@ function clearAllFields() {
   checkSamePageRepeats(false);
 }
 
-let savedRosterDates = new Set();
-
 function updateHistoryDropdown(dates, selectDate = null) {
   savedRosterDates = new Set(dates);
 
-  // දින 150කට වඩා පරණ දින select කළ නොහැකි වන සේ min date set කිරීම
   const minDate = new Date();
   minDate.setDate(minDate.getDate() - 150);
   const offset = minDate.getTimezoneOffset() * 60000;
   historySelect.min = new Date(minDate - offset).toISOString().split("T")[0];
 
-  // Save කරපු දින ටික datalist එකට දැමීම
   const dataList = document.getElementById("saved-dates-list");
   if (dataList) {
     dataList.innerHTML = "";
@@ -914,6 +961,12 @@ async function saveCurrentRoster() {
     const payload = collectFormData();
     const res = await callDriveApi("saveRoster", { date: dateStr, roster: payload });
     updateHistoryDropdown(res.dates || [], dateStr);
+
+    if (allRostersLoaded) {
+      allRostersCache[dateStr] = payload;
+      renderTrackerViews();
+    }
+
     showToast(`Roster saved to Drive for ${formatDateDots(dateStr)}!`, "success");
   } catch (err) {
     console.error("Save error:", err);
@@ -983,7 +1036,509 @@ function syncCommonDuties() {
   showToast(`Synced ${copied} common duties from Tab 1 to Fire Party!`, "success");
 }
 
-// ==================== A4 PRINT / PDF RENDERER ====================
+// ==================== TAB 3: DUTY TRACKER / HISTORY ====================
+function getCrewKey(p) {
+  const offCompact = String(p.officialNo || "").trim().toLowerCase().replace(/\s+/g, "");
+  return offCompact || `${p.rank}_${p.fullName}`.toLowerCase().replace(/\s+/g, "_");
+}
+
+function populateTrackerPersonDropdown() {
+  if (!trackerPersonSelect) return;
+  const prev = trackerPersonSelect.value;
+
+  const sortedCrew = [...personnelList].sort((a, b) => {
+    const rDiff = getRankIndex(a.rank) - getRankIndex(b.rank);
+    if (rDiff !== 0) return rDiff;
+    return a.officialNo.localeCompare(b.officialNo, undefined, { numeric: true, sensitivity: "base" });
+  });
+
+  trackerPersonSelect.innerHTML = `<option value="">-- Select a Person to View Daily Duties --</option>`;
+  sortedCrew.forEach((p) => {
+    const opt = document.createElement("option");
+    opt.value = getCrewKey(p);
+    opt.textContent = `${p.rank} ${p.fullName} (${p.officialNo})`;
+    trackerPersonSelect.appendChild(opt);
+  });
+
+  if (prev) {
+    trackerPersonSelect.value = prev;
+  }
+}
+
+function getSpecialDutyLabelById(fieldId) {
+  for (const group of customDuties) {
+    for (const slot of group.slots) {
+      if (slot.id === fieldId) {
+        return slot.time ? `${group.title} (${slot.time})` : group.title;
+      }
+    }
+  }
+  return "SPECIAL DUTY";
+}
+
+function matchCrewFromFieldText(fieldText) {
+  const raw = String(fieldText || "").trim();
+  if (!raw) return null;
+
+  const compact = raw.toLowerCase().replace(/\s+/g, "");
+  const lower = raw.toLowerCase().replace(/\s+/g, " ");
+
+  // 1. Exact officialNo match (most reliable even if rank/spacing changed)
+  for (const p of personnelList) {
+    const offCompact = String(p.officialNo || "").trim().toLowerCase().replace(/\s+/g, "");
+    if (offCompact.length >= 4 && compact.includes(offCompact)) {
+      return p;
+    }
+  }
+
+  // 2. Fallback: exact fullName match
+  for (const p of personnelList) {
+    const nameLower = String(p.fullName || "").trim().toLowerCase().replace(/\s+/g, " ");
+    if (nameLower.length >= 4 && lower.includes(nameLower)) {
+      return p;
+    }
+  }
+
+  return null;
+}
+
+function getTrackerDateFilterRange() {
+  const today = getTodayISO();
+  const mode = trackerRangeSelect.value;
+
+  if (mode === "this-month") {
+    const ym = today.slice(0, 7);
+    return {
+      from: `${ym}-01`,
+      to: `${ym}-31`,
+      label: `This Month (${ym.replace("-", ".")})`
+    };
+  }
+
+  if (mode === "last-30") {
+    const from = shiftDateISO(today, -29);
+    return {
+      from,
+      to: "9999-12-31",
+      label: `Last 30 Days (${formatDateDots(from)} – ${formatDateDots(today)})`
+    };
+  }
+
+  if (mode === "custom") {
+    const from = trackerFromInput.value || "0000-01-01";
+    const to = trackerToInput.value || "9999-12-31";
+    return {
+      from,
+      to,
+      label: `${formatDateDots(from)} – ${formatDateDots(to)}`
+    };
+  }
+
+  return {
+    from: "0000-01-01",
+    to: "9999-12-31",
+    label: "All Saved Rosters (Last 150 Days)"
+  };
+}
+
+async function loadAllRostersForTracker(forceReload = false) {
+  if (allRostersLoaded && !forceReload) {
+    renderTrackerViews();
+    return;
+  }
+
+  trackerStatusBar.textContent = "Loading saved rosters from Google Drive...";
+  trackerRefreshBtn.disabled = true;
+
+  try {
+    const res = await callDriveApi("getAllRosters");
+    allRostersCache = res.rosters || {};
+    if (Array.isArray(res.customDuties)) {
+      customDuties = normalizeCustomDuties(res.customDuties);
+      cacheCustomDuties(customDuties);
+      renderSpecialDutiesSection();
+    }
+    allRostersLoaded = true;
+    renderTrackerViews();
+  } catch (err) {
+    console.error("Failed to load all rosters:", err);
+    trackerStatusBar.textContent = `Error loading rosters: ${err.message}`;
+    showToast(`Tracker load error: ${err.message}`, "error");
+  } finally {
+    trackerRefreshBtn.disabled = false;
+  }
+}
+
+function buildTrackerAnalytics() {
+  const { from, to, label } = getTrackerDateFilterRange();
+  lastComputedPeriodLabel = label;
+
+  const filteredDates = Object.keys(allRostersCache)
+    .filter((dt) => dt >= from && dt <= to)
+    .sort()
+    .reverse();
+
+  // Initialize records for all current crew
+  const recordsMap = new Map();
+  personnelList.forEach((p) => {
+    const key = getCrewKey(p);
+    recordsMap.set(key, {
+      key,
+      rank: p.rank,
+      fullName: p.fullName,
+      officialNo: p.officialNo,
+      status: p.status,
+      dailyCount: 0,
+      specialCount: 0,
+      fireCount: 0,
+      lastDutyDate: "",
+      byDate: {} // date -> { daily: [], special: [], fire: [] }
+    });
+  });
+
+  // Process every saved roster in range
+  filteredDates.forEach((dt) => {
+    const roster = allRostersCache[dt];
+    if (!roster || !roster.fields) return;
+
+    Object.entries(roster.fields).forEach(([fieldId, rawValText]) => {
+      const text = String(rawValText || "").trim();
+      if (!text) return;
+
+      const matchedCrew = matchCrewFromFieldText(text);
+      let key;
+      if (matchedCrew) {
+        key = getCrewKey(matchedCrew);
+      } else {
+        // Keep historical / former crew member so no saved duty is lost
+        key = `ext_${text.toLowerCase().replace(/\s+/g, "_")}`;
+        if (!recordsMap.has(key)) {
+          recordsMap.set(key, {
+            key,
+            rank: "",
+            fullName: text,
+            officialNo: "-",
+            status: "Other",
+            dailyCount: 0,
+            specialCount: 0,
+            fireCount: 0,
+            lastDutyDate: "",
+            byDate: {}
+          });
+        }
+      }
+
+      const rec = recordsMap.get(key);
+      if (!rec.byDate[dt]) {
+        rec.byDate[dt] = { daily: [], special: [], fire: [] };
+      }
+
+      if (fieldId.startsWith("d_sp_")) {
+        rec.byDate[dt].special.push(getSpecialDutyLabelById(fieldId));
+        rec.specialCount++;
+      } else if (fieldId.startsWith("f_")) {
+        rec.byDate[dt].fire.push(FIRE_FIELD_LABEL_MAP[fieldId] || fieldId);
+        rec.fireCount++;
+      } else {
+        rec.byDate[dt].daily.push(DAILY_FIELD_LABEL_MAP[fieldId] || fieldId);
+        rec.dailyCount++;
+      }
+
+      if (!rec.lastDutyDate || dt > rec.lastDutyDate) {
+        rec.lastDutyDate = dt;
+      }
+    });
+  });
+
+  // Finalize totalDays for each record
+  const list = Array.from(recordsMap.values()).map((r) => ({
+    ...r,
+    totalDays: Object.keys(r.byDate).length
+  }));
+
+  return { filteredDates, list, label };
+}
+
+function renderTrackerViews() {
+  if (!allRostersLoaded) return;
+
+  const { filteredDates, list, label } = buildTrackerAnalytics();
+  const totalSavedAll = Object.keys(allRostersCache).length;
+
+  trackerStatusBar.textContent = `Period: ${label} | Rosters Analyzed: ${filteredDates.length} (Total Saved in Drive: ${totalSavedAll})`;
+
+  // Filter & Sort Crew Summary
+  const searchQ = (trackerSummarySearch.value || "").trim().toLowerCase();
+  const sortMode = trackerSummarySort.value;
+
+  let displayList = list.filter((r) => {
+    if (!searchQ) return true;
+    const hay = `${r.rank} ${r.fullName} ${r.officialNo} ${r.status}`.toLowerCase();
+    return hay.includes(searchQ);
+  });
+
+  displayList.sort((a, b) => {
+    if (sortMode === "total-desc") {
+      if (b.totalDays !== a.totalDays) return b.totalDays - a.totalDays;
+      const totA = a.dailyCount + a.specialCount + a.fireCount;
+      const totB = b.dailyCount + b.specialCount + b.fireCount;
+      if (totB !== totA) return totB - totA;
+      return getRankIndex(a.rank) - getRankIndex(b.rank);
+    }
+    if (sortMode === "total-asc") {
+      if (a.totalDays !== b.totalDays) return a.totalDays - b.totalDays;
+      const totA = a.dailyCount + a.specialCount + a.fireCount;
+      const totB = b.dailyCount + b.specialCount + b.fireCount;
+      if (totA !== totB) return totA - totB;
+      return getRankIndex(a.rank) - getRankIndex(b.rank);
+    }
+    const rDiff = getRankIndex(a.rank) - getRankIndex(b.rank);
+    if (rDiff !== 0) return rDiff;
+    return a.officialNo.localeCompare(b.officialNo, undefined, { numeric: true, sensitivity: "base" });
+  });
+
+  lastComputedSummary = displayList;
+
+  // Render Crew Summary Table
+  trackerSummaryTbody.innerHTML = "";
+  if (displayList.length === 0) {
+    trackerSummaryTbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:16px; color:#64748b;">No matching crew members found.</td></tr>`;
+  } else {
+    displayList.forEach((r, idx) => {
+      const tr = document.createElement("tr");
+      tr.className = `clickable-row ${r.key === trackerSelectedKey ? "selected-row" : ""}`;
+
+      const sLower = (r.status || "").toLowerCase();
+      const badgeClass = sLower.includes("leave")
+        ? "status-leave"
+        : sLower.includes("board")
+        ? "status-onboard"
+        : "status-other";
+
+      tr.innerHTML = `
+        <td class="tracker-num-cell">${idx + 1}</td>
+        <td><strong>${escapeHtml(r.rank)}</strong> ${escapeHtml(r.fullName)}</td>
+        <td>${escapeHtml(r.officialNo)}</td>
+        <td><span class="status-tag ${badgeClass}">${escapeHtml(r.status)}</span></td>
+        <td class="tracker-num-cell">${r.dailyCount}</td>
+        <td class="tracker-num-cell">${r.specialCount}</td>
+        <td class="tracker-num-cell">${r.fireCount}</td>
+        <td class="tracker-num-cell">
+          <span class="tracker-total-badge ${r.totalDays === 0 ? "zero" : ""}">${r.totalDays}</span>
+        </td>
+        <td>${r.lastDutyDate ? formatDateDots(r.lastDutyDate) : "-"}</td>
+      `;
+
+      tr.addEventListener("click", () => {
+        trackerSelectedKey = r.key;
+        if (trackerPersonSelect.querySelector(`option[value="${CSS.escape(r.key)}"]`)) {
+          trackerPersonSelect.value = r.key;
+        }
+        renderTrackerViews();
+        trackerPersonSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+
+      trackerSummaryTbody.appendChild(tr);
+    });
+  }
+
+  // Render Selected Person Daily View
+  const selectedRec = list.find((r) => r.key === trackerSelectedKey);
+  if (selectedRec) {
+    renderSelectedPersonHistory(selectedRec, label);
+    trackerPrintPersonBtn.disabled = false;
+  } else {
+    trackerPersonSection.classList.add("hidden");
+    trackerPrintPersonBtn.disabled = true;
+  }
+}
+
+function renderSelectedPersonHistory(rec, periodLabel) {
+  trackerPersonSection.classList.remove("hidden");
+  trackerPersonTitle.textContent = `${rec.rank} ${rec.fullName} (${rec.officialNo}) — Daily Duty History [${periodLabel}]`;
+
+  trackerPersonStats.innerHTML = `
+    <div class="tracker-stat-card">
+      <div class="tracker-stat-val">${rec.totalDays}</div>
+      <div class="tracker-stat-lbl">Total Duty Days</div>
+    </div>
+    <div class="tracker-stat-card">
+      <div class="tracker-stat-val">${rec.dailyCount}</div>
+      <div class="tracker-stat-lbl">Daily Duties</div>
+    </div>
+    <div class="tracker-stat-card">
+      <div class="tracker-stat-val">${rec.specialCount}</div>
+      <div class="tracker-stat-lbl">Special Duties</div>
+    </div>
+    <div class="tracker-stat-card">
+      <div class="tracker-stat-val">${rec.fireCount}</div>
+      <div class="tracker-stat-lbl">Fire Party</div>
+    </div>
+    <div class="tracker-stat-card">
+      <div class="tracker-stat-val" style="font-size:15px;">${rec.lastDutyDate ? formatDateDots(rec.lastDutyDate) : "-"}</div>
+      <div class="tracker-stat-lbl">Last Duty Date</div>
+    </div>
+  `;
+
+  const dates = Object.keys(rec.byDate).sort().reverse();
+  trackerPersonTbody.innerHTML = "";
+
+  if (dates.length === 0) {
+    trackerPersonTbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:16px; color:#64748b;">No duties recorded for this period.</td></tr>`;
+    return;
+  }
+
+  dates.forEach((dt) => {
+    const day = rec.byDate[dt];
+    const dailyHtml = day.daily.length
+      ? day.daily.map((d) => `<span class="tracker-duty-pill">${escapeHtml(d)}</span>`).join("")
+      : `<span style="color:#94a3b8;">-</span>`;
+    const specialHtml = day.special.length
+      ? day.special.map((d) => `<span class="tracker-duty-pill special">${escapeHtml(d)}</span>`).join("")
+      : `<span style="color:#94a3b8;">-</span>`;
+    const fireHtml = day.fire.length
+      ? day.fire.map((d) => `<span class="tracker-duty-pill fire">${escapeHtml(d)}</span>`).join("")
+      : `<span style="color:#94a3b8;">-</span>`;
+
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><strong>${formatDateDots(dt)}</strong></td>
+      <td>${dailyHtml}</td>
+      <td>${specialHtml}</td>
+      <td>${fireHtml}</td>
+    `;
+    trackerPersonTbody.appendChild(tr);
+  });
+}
+
+// ==================== TAB 3: A4 PRINT / PDF REPORTS ====================
+function printTrackerPersonHistory() {
+  if (!allRostersLoaded || !trackerSelectedKey) {
+    showToast("Please select a crew member first.", "error");
+    return;
+  }
+  const { list, label } = buildTrackerAnalytics();
+  const rec = list.find((r) => r.key === trackerSelectedKey);
+  if (!rec) return;
+
+  const dates = Object.keys(rec.byDate).sort().reverse();
+  const rowsHtml = dates.length
+    ? dates
+        .map((dt) => {
+          const day = rec.byDate[dt];
+          return `
+            <tr>
+              <td class="num-col" style="width:15%;">${formatDateDots(dt)}</td>
+              <td>${day.daily.length ? escapeHtml(day.daily.join(", ")) : "-"}</td>
+              <td>${day.special.length ? escapeHtml(day.special.join(", ")) : "-"}</td>
+              <td>${day.fire.length ? escapeHtml(day.fire.join(", ")) : "-"}</td>
+            </tr>
+          `;
+        })
+        .join("")
+    : `<tr><td colspan="4" style="text-align:center;">No duties recorded for this period.</td></tr>`;
+
+  document.getElementById("print-page-3").innerHTML = `
+    <div class="a4-body">
+      <div class="a4-title">INDIVIDUAL DUTY HISTORY - SLNS RANARISI</div>
+      <div class="a4-subtitle">PERIOD: ${escapeHtml(label)}</div>
+
+      <table class="a4-meta-table">
+        <tr>
+          <td class="a4-meta-label">NAME</td>
+          <td class="a4-meta-val">${escapeHtml(`${rec.rank} ${rec.fullName}`.trim())}</td>
+          <td class="a4-meta-label">OFFICIAL NO</td>
+          <td class="a4-meta-val">${escapeHtml(rec.officialNo)}</td>
+        </tr>
+        <tr>
+          <td class="a4-meta-label">TOTAL DAYS</td>
+          <td class="a4-meta-val">${rec.totalDays} (Daily: ${rec.dailyCount} | Special: ${rec.specialCount} | Fire: ${rec.fireCount})</td>
+          <td class="a4-meta-label">PRINTED</td>
+          <td class="a4-meta-val">${formatDateDots(getTodayISO())}</td>
+        </tr>
+      </table>
+
+      <table class="a4-table tracker-print-table">
+        <thead>
+          <tr>
+            <th style="width:15%;">DATE</th>
+            <th style="width:32%;">DAILY DUTIES</th>
+            <th style="width:25%;">SPECIAL DUTIES</th>
+            <th style="width:28%;">FIRE PARTY</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+      </table>
+    </div>
+    ${renderSignaturesHTML()}
+  `;
+
+  document.body.classList.remove("print-only-page-1", "print-only-page-2", "print-only-page-3");
+  document.body.classList.add("print-only-page-3");
+  window.print();
+}
+
+function printTrackerCrewSummary() {
+  if (!allRostersLoaded) {
+    showToast("Please wait until roster data finishes loading.", "error");
+    return;
+  }
+
+  const rowsHtml = lastComputedSummary.length
+    ? lastComputedSummary
+        .map(
+          (r, idx) => `
+          <tr>
+            <td class="num-col" style="width:5%;">${idx + 1}</td>
+            <td>${escapeHtml(`${r.rank} ${r.fullName}`.trim())}</td>
+            <td class="num-col" style="width:13%;">${escapeHtml(r.officialNo)}</td>
+            <td class="num-col" style="width:11%;">${escapeHtml(r.status)}</td>
+            <td class="num-col" style="width:8%;">${r.dailyCount}</td>
+            <td class="num-col" style="width:8%;">${r.specialCount}</td>
+            <td class="num-col" style="width:8%;">${r.fireCount}</td>
+            <td class="num-col" style="width:10%;">${r.totalDays}</td>
+            <td class="num-col" style="width:12%;">${r.lastDutyDate ? formatDateDots(r.lastDutyDate) : "-"}</td>
+          </tr>
+        `
+        )
+        .join("")
+    : `<tr><td colspan="9" style="text-align:center;">No records to print.</td></tr>`;
+
+  document.getElementById("print-page-3").innerHTML = `
+    <div class="a4-body">
+      <div class="a4-title">CREW DUTY SUMMARY REPORT - SLNS RANARISI</div>
+      <div class="a4-subtitle">PERIOD: ${escapeHtml(lastComputedPeriodLabel)} | PRINTED: ${formatDateDots(getTodayISO())}</div>
+
+      <table class="a4-table tracker-print-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>RANK &amp; NAME</th>
+            <th>OFFICIAL NO</th>
+            <th>STATUS</th>
+            <th>DAILY</th>
+            <th>SPECIAL</th>
+            <th>FIRE</th>
+            <th>TOTAL DAYS</th>
+            <th>LAST DUTY</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml}
+        </tbody>
+      </table>
+    </div>
+    ${renderSignaturesHTML()}
+  `;
+
+  document.body.classList.remove("print-only-page-1", "print-only-page-2", "print-only-page-3");
+  document.body.classList.add("print-only-page-3");
+  window.print();
+}
+
+// ==================== A4 PRINT / PDF RENDERER (TAB 1 & TAB 2) ====================
 function val(id) {
   const el = document.getElementById(id);
   return el ? escapeHtml(el.value.trim()) : "";
@@ -1256,8 +1811,17 @@ function buildPrintPages() {
 }
 
 function triggerPrint(mode) {
+  if (mode === "current" && activeTab === "tracker-tab") {
+    if (trackerSelectedKey) {
+      printTrackerPersonHistory();
+    } else {
+      printTrackerCrewSummary();
+    }
+    return;
+  }
+
   buildPrintPages();
-  document.body.classList.remove("print-only-page-1", "print-only-page-2");
+  document.body.classList.remove("print-only-page-1", "print-only-page-2", "print-only-page-3");
 
   if (mode === "current") {
     document.body.classList.add(
@@ -1277,7 +1841,12 @@ function setupEventListeners() {
       btn.classList.add("active");
       activeTab = btn.dataset.tab;
       document.getElementById(activeTab).classList.add("active");
-      checkSamePageRepeats(false);
+
+      if (activeTab === "tracker-tab") {
+        loadAllRostersForTracker(false);
+      } else {
+        checkSamePageRepeats(false);
+      }
     });
   });
 
@@ -1337,7 +1906,7 @@ function setupEventListeners() {
     loadRosterByDate(rosterDateInput.value, false);
   });
 
- historySelect.addEventListener("change", () => {
+  historySelect.addEventListener("change", () => {
     const pickedDate = historySelect.value;
     if (!pickedDate) return;
 
@@ -1356,6 +1925,30 @@ function setupEventListeners() {
     historySelect.value = "";
     showToast(`Copied to ${formatDateDots(today)}. Click "Save Roster" to store it.`, "success");
   });
+
+  // Tab 3 (Tracker) Listeners
+  if (trackerRangeSelect) {
+    trackerRangeSelect.addEventListener("change", () => {
+      const isCustom = trackerRangeSelect.value === "custom";
+      trackerCustomDatesWrap.classList.toggle("hidden", !isCustom);
+      trackerCustomDatesToWrap.classList.toggle("hidden", !isCustom);
+      renderTrackerViews();
+    });
+
+    trackerFromInput.addEventListener("change", renderTrackerViews);
+    trackerToInput.addEventListener("change", renderTrackerViews);
+
+    trackerPersonSelect.addEventListener("change", () => {
+      trackerSelectedKey = trackerPersonSelect.value;
+      renderTrackerViews();
+    });
+
+    trackerSummarySearch.addEventListener("input", renderTrackerViews);
+    trackerSummarySort.addEventListener("change", renderTrackerViews);
+    trackerRefreshBtn.addEventListener("click", () => loadAllRostersForTracker(true));
+    trackerPrintPersonBtn.addEventListener("click", printTrackerPersonHistory);
+    trackerPrintSummaryBtn.addEventListener("click", printTrackerCrewSummary);
+  }
 }
 
 function updateHighlight(items) {
