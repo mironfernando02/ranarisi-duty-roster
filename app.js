@@ -15,6 +15,8 @@ const OFFICER_RANKS = new Set([
   "ADM", "VADM", "RADM", "CMDE", "CAPT", "CDR", "LCDR", "LT", "SLT", "ASLT", "MID", "OCDT", "OC"
 ]);
 
+const CUSTOM_DUTIES_CACHE_KEY = "ranarisi_custom_special_duties_v2";
+
 function isOfficerRank(rank) {
   return OFFICER_RANKS.has(String(rank || "").trim().toUpperCase());
 }
@@ -25,99 +27,12 @@ function getRankIndex(rank) {
 }
 
 let personnelList = [];
+let customDuties = normalizeCustomDuties(loadCachedCustomDuties());
 let activeTab = "duty-tab";
 let activeInput = null;
 let highlightedIndex = -1;
 let currentFilteredList = [];
 let lastRepeatSignature = "";
-
-// ==================== DATE & EFFECTIVE STATUS ENGINE (MATCHES HARD-LINE) ====================
-function addDaysToDateStr(dateStr, daysToAdd) {
-  if (!dateStr || isNaN(daysToAdd)) return "";
-  const parts = String(dateStr).split("-").map(Number);
-  if (parts.length !== 3 || parts.some(isNaN)) return "";
-  const dt = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + Number(daysToAdd)));
-  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
-}
-
-function getLeaveEndDate(p) {
-  const days = parseInt(p.leaveDays, 10);
-  if (p.leaveStartDate && !isNaN(days) && days >= 1) {
-    return addDaysToDateStr(p.leaveStartDate, days - 1);
-  }
-  if (p.travelingDate) return addDaysToDateStr(p.travelingDate, -1);
-  return "";
-}
-
-function getTravelHomeDate(p) {
-  if (p.status !== "On Leave") return "";
-  if (p.travelHomeDate) return p.travelHomeDate;
-  if (p.leaveStartDate) return addDaysToDateStr(p.leaveStartDate, -1);
-  return "";
-}
-
-function getTravelShipDate(p) {
-  if (p.status !== "On Leave") return "";
-  if (p.travelingDate) return p.travelingDate;
-  const days = parseInt(p.leaveDays, 10);
-  if (p.leaveStartDate && !isNaN(days) && days >= 1) {
-    return addDaysToDateStr(p.leaveStartDate, days);
-  }
-  return "";
-}
-
-function getEffectiveState(p, refDate) {
-  let effStatus = p.status || "On Board";
-  let isScheduledLeave = false;
-  let scheduledLeaveType = "";
-
-  const travelHome = getTravelHomeDate(p);
-  const leaveEnd = getLeaveEndDate(p);
-  const travelShip = getTravelShipDate(p);
-
-  if (p.status === "On Leave") {
-    if (travelHome && refDate < travelHome) {
-      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
-      isScheduledLeave = true;
-      scheduledLeaveType = "On Leave";
-    } else if (travelShip && refDate > travelShip) {
-      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
-    }
-  } else if (p.status === "Sick Leave") {
-    if (p.leaveStartDate && refDate < p.leaveStartDate) {
-      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
-      isScheduledLeave = true;
-      scheduledLeaveType = "Sick Leave";
-    } else if (leaveEnd && refDate > leaveEnd) {
-      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
-    }
-  } else if (p.status === "Weekend Leave") {
-    if (p.leaveStartDate && refDate < p.leaveStartDate) {
-      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
-      isScheduledLeave = true;
-      scheduledLeaveType = "Weekend Leave";
-    } else if (leaveEnd && refDate > leaveEnd) {
-      effStatus = p.preLeaveStatus === "Temp Attached" ? "Temp Attached" : "On Board";
-    }
-  }
-
-  return { effStatus, isScheduledLeave, scheduledLeaveType };
-}
-
-function getActiveRosterDate() {
-  return rosterDateInput.value || getTodayISO();
-}
-
-function updateCrewCountBadge() {
-  if (!personnelList.length) return;
-  const refDate = getActiveRosterDate();
-  const onBoardCount = personnelList.filter((p) => {
-    const { effStatus } = getEffectiveState(p, refDate);
-    return effStatus.toLowerCase() === "on board";
-  }).length;
-
-  crewCountBadge.textContent = `Crew: ${personnelList.length} (On Board: ${onBoardCount})`;
-}
 
 // ==================== FIELD DEFINITIONS ====================
 const DUTY_SECTIONS = [
@@ -259,6 +174,52 @@ const syncCommonBtn = document.getElementById("sync-common-btn");
 const statusToast = document.getElementById("status-toast");
 const searchDropdown = document.getElementById("search-dropdown");
 
+// ==================== CUSTOM DUTIES NORMALIZER & CACHE ====================
+function normalizeCustomDuties(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      // New grouped format: { id, title, slots: [{ id, time }] }
+      if (item.title && Array.isArray(item.slots)) {
+        return {
+          id: String(item.id || `spg_${Date.now()}`),
+          title: String(item.title).trim().toUpperCase(),
+          slots: item.slots.map((s, idx) => ({
+            id: String(s.id || `${item.id}_${idx}`),
+            time: String(s.time || "").trim()
+          }))
+        };
+      }
+      // Backward compatibility for old flat format: { id, label }
+      if (item.label) {
+        const id = String(item.id || `d_sp_${Date.now()}`);
+        return {
+          id: `spg_${id}`,
+          title: String(item.label).trim().toUpperCase(),
+          slots: [{ id: id, time: "" }]
+        };
+      }
+      return null;
+    })
+    .filter(Boolean);
+}
+
+function loadCachedCustomDuties() {
+  try {
+    const raw = localStorage.getItem(CUSTOM_DUTIES_CACHE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function cacheCustomDuties(list) {
+  try {
+    localStorage.setItem(CUSTOM_DUTIES_CACHE_KEY, JSON.stringify(list));
+  } catch (_) {}
+}
+
 // ==================== GOOGLE DRIVE API HELPER ====================
 async function callDriveApi(action, extraData = {}) {
   const user = auth.currentUser;
@@ -287,6 +248,7 @@ async function callDriveApi(action, extraData = {}) {
 function init() {
   rosterDateInput.value = getTodayISO();
   renderFormSections("duty-form-sections", DUTY_SECTIONS);
+  renderSpecialDutiesSection();
   renderFormSections("fire-form-sections", FIRE_SECTIONS);
   addRepeatBanners();
   setupEventListeners();
@@ -363,13 +325,17 @@ loginForm.addEventListener("submit", async (e) => {
 
 logoutBtn.addEventListener("click", () => signOut(auth));
 
-// ==================== LOAD PERSONNEL (FROM GOOGLE DRIVE) ====================
+// ==================== LOAD PERSONNEL ====================
 async function loadPersonnel() {
   try {
     crewCountBadge.textContent = "Loading crew...";
     const res = await callDriveApi("getPersonnel");
     personnelList = Array.isArray(res.personnel) ? res.personnel : [];
-    updateCrewCountBadge();
+
+    const onBoardCount = personnelList.filter(
+      (p) => !p.status.toLowerCase().includes("leave")
+    ).length;
+    crewCountBadge.textContent = `Crew: ${personnelList.length} (Available: ${onBoardCount})`;
   } catch (err) {
     console.error("Failed to load personnel:", err);
     crewCountBadge.textContent = "Error loading crew";
@@ -377,7 +343,7 @@ async function loadPersonnel() {
   }
 }
 
-// ==================== RENDER FORM INPUTS ====================
+// ==================== RENDER STANDARD FORM INPUTS ====================
 function renderFormSections(containerId, sections) {
   const container = document.getElementById(containerId);
   container.innerHTML = "";
@@ -443,12 +409,249 @@ function renderFormSections(containerId, sections) {
   });
 }
 
+// ==================== SPECIAL DUTIES (GROUPS + TIME SLOTS, PERMANENT) ====================
+async function persistCustomDutiesToDrive() {
+  cacheCustomDuties(customDuties);
+  try {
+    await callDriveApi("saveCustomDuties", { customDuties });
+  } catch (err) {
+    console.error("Failed to sync custom duties to Drive:", err);
+  }
+}
+
+function renderSpecialDutiesSection() {
+  const dutyTab = document.getElementById("duty-tab");
+  let card = document.getElementById("special-duties-card");
+
+  // Preserve typed person values before re-render
+  const currentValues = {};
+  if (card) {
+    card.querySelectorAll(".person-input").forEach((inp) => {
+      currentValues[inp.id] = inp.value;
+    });
+  } else {
+    card = document.createElement("div");
+    card.id = "special-duties-card";
+    card.className = "section-card";
+    dutyTab.appendChild(card);
+  }
+
+  card.innerHTML = "";
+
+  const title = document.createElement("div");
+  title.className = "section-title";
+  title.textContent = "Special Duties (Permanent — Add Duty & Time Slots)";
+  card.appendChild(title);
+
+  // Add new Special Duty group bar
+  const addBar = document.createElement("div");
+  addBar.className = "special-add-bar";
+
+  const newDutyInput = document.createElement("input");
+  newDutyInput.type = "text";
+  newDutyInput.id = "new-special-duty-name";
+  newDutyInput.placeholder = "New Special Duty Title (e.g. SAGAING DUTY)...";
+
+  const addBtn = document.createElement("button");
+  addBtn.type = "button";
+  addBtn.className = "btn btn-primary";
+  addBtn.textContent = "+ Add Special Duty";
+  addBtn.addEventListener("click", () => addCustomDutyGroup(newDutyInput));
+
+  newDutyInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addCustomDutyGroup(newDutyInput);
+    }
+  });
+
+  addBar.appendChild(newDutyInput);
+  addBar.appendChild(addBtn);
+  card.appendChild(addBar);
+
+  // List of Special Duty groups
+  const listWrap = document.createElement("div");
+  listWrap.className = "special-groups-list";
+
+  if (customDuties.length === 0) {
+    const note = document.createElement("div");
+    note.className = "empty-special-note";
+    note.textContent =
+      "No special duties added yet. Type a title (e.g. SAGAING DUTY) above and click '+ Add Special Duty'.";
+    listWrap.appendChild(note);
+  } else {
+    customDuties.forEach((group) => {
+      const box = document.createElement("div");
+      box.className = "special-group-box";
+
+      // Header
+      const header = document.createElement("div");
+      header.className = "special-group-header";
+
+      const gTitle = document.createElement("div");
+      gTitle.className = "special-group-title";
+      gTitle.textContent = group.title;
+
+      const actions = document.createElement("div");
+      actions.className = "special-group-actions";
+
+      const addSlotBtn = document.createElement("button");
+      addSlotBtn.type = "button";
+      addSlotBtn.className = "btn-mini";
+      addSlotBtn.textContent = "+ Add Time";
+      addSlotBtn.addEventListener("click", () => addTimeSlotToGroup(group.id));
+
+      const delGroupBtn = document.createElement("button");
+      delGroupBtn.type = "button";
+      delGroupBtn.className = "btn-mini btn-mini-danger";
+      delGroupBtn.textContent = "Delete Duty";
+      delGroupBtn.addEventListener("click", () => deleteCustomDutyGroup(group.id, group.title));
+
+      actions.appendChild(addSlotBtn);
+      actions.appendChild(delGroupBtn);
+      header.appendChild(gTitle);
+      header.appendChild(actions);
+      box.appendChild(header);
+
+      // Slots
+      const slotsWrap = document.createElement("div");
+      slotsWrap.className = "special-slots-wrap";
+
+      group.slots.forEach((slot) => {
+        const slotRow = document.createElement("div");
+        slotRow.className = "special-slot-row";
+
+        const timeInput = document.createElement("input");
+        timeInput.type = "text";
+        timeInput.className = "special-time-input";
+        timeInput.value = slot.time || "";
+        timeInput.placeholder = "Time (e.g. 2000-0001)";
+        timeInput.addEventListener("change", () => {
+          slot.time = timeInput.value.trim();
+          personInput.dataset.dutyLabel = slot.time
+            ? `${group.title} (${slot.time})`
+            : group.title;
+          persistCustomDutiesToDrive();
+        });
+
+        const personWrap = document.createElement("div");
+        personWrap.className = "person-input-wrap";
+
+        const personInput = document.createElement("input");
+        personInput.type = "text";
+        personInput.id = slot.id;
+        personInput.className = "person-input";
+        personInput.autocomplete = "off";
+        personInput.placeholder = "Type Name or Official No...";
+        personInput.dataset.dutyLabel = slot.time
+          ? `${group.title} (${slot.time})`
+          : group.title;
+        if (currentValues[slot.id]) {
+          personInput.value = currentValues[slot.id];
+        }
+
+        const clearBtn = document.createElement("button");
+        clearBtn.type = "button";
+        clearBtn.className = "clear-person-btn";
+        clearBtn.innerHTML = "&times;";
+        clearBtn.title = "Clear Name";
+        clearBtn.addEventListener("click", () => {
+          personInput.value = "";
+          personInput.classList.remove("warn-leave", "warn-repeat");
+          checkSamePageRepeats(true);
+          personInput.focus();
+        });
+
+        personWrap.appendChild(personInput);
+        personWrap.appendChild(clearBtn);
+
+        const delSlotBtn = document.createElement("button");
+        delSlotBtn.type = "button";
+        delSlotBtn.className = "delete-duty-btn";
+        delSlotBtn.innerHTML = "&times;";
+        delSlotBtn.title = "Remove this time row";
+        delSlotBtn.addEventListener("click", () => deleteTimeSlotFromGroup(group.id, slot.id));
+
+        slotRow.appendChild(timeInput);
+        slotRow.appendChild(personWrap);
+        slotRow.appendChild(delSlotBtn);
+        slotsWrap.appendChild(slotRow);
+      });
+
+      box.appendChild(slotsWrap);
+      listWrap.appendChild(box);
+    });
+  }
+
+  card.appendChild(listWrap);
+}
+
+async function addCustomDutyGroup(inputEl) {
+  const title = inputEl.value.trim().toUpperCase();
+  if (!title) {
+    showToast("Please type a Special Duty title first.", "error");
+    inputEl.focus();
+    return;
+  }
+
+  if (customDuties.some((g) => g.title.toUpperCase() === title)) {
+    showToast(`"${title}" is already added.`, "error");
+    return;
+  }
+
+  const ts = Date.now();
+  customDuties.push({
+    id: `spg_${ts}`,
+    title: title,
+    slots: [{ id: `d_sp_${ts}_1`, time: "" }]
+  });
+
+  renderSpecialDutiesSection();
+  showToast(`Added "${title}". Click "+ Add Time" to add more time slots.`, "success");
+  await persistCustomDutiesToDrive();
+}
+
+async function addTimeSlotToGroup(groupId) {
+  const group = customDuties.find((g) => g.id === groupId);
+  if (!group) return;
+  group.slots.push({
+    id: `d_sp_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+    time: ""
+  });
+  renderSpecialDutiesSection();
+  await persistCustomDutiesToDrive();
+}
+
+async function deleteTimeSlotFromGroup(groupId, slotId) {
+  const group = customDuties.find((g) => g.id === groupId);
+  if (!group) return;
+  if (group.slots.length <= 1) {
+    await deleteCustomDutyGroup(groupId, group.title);
+    return;
+  }
+  group.slots = group.slots.filter((s) => s.id !== slotId);
+  renderSpecialDutiesSection();
+  checkSamePageRepeats(false);
+  await persistCustomDutiesToDrive();
+}
+
+async function deleteCustomDutyGroup(groupId, title) {
+  if (!confirm(`Delete "${title}" permanently from Special Duties?`)) return;
+  customDuties = customDuties.filter((g) => g.id !== groupId);
+  renderSpecialDutiesSection();
+  checkSamePageRepeats(false);
+  showToast(`Deleted "${title}".`, "success");
+  await persistCustomDutiesToDrive();
+}
+
 // ==================== FORMAT & AUTOCOMPLETE SEARCH ====================
 function formatPersonDisplay(p) {
   return `${p.rank} ${p.fullName} ${p.officialNo}`.replace(/\s+/g, " ").trim();
 }
 
 function getDutyLabel(inputId) {
+  const inp = document.getElementById(inputId);
+  if (inp && inp.dataset.dutyLabel) return inp.dataset.dutyLabel;
   const lbl = document.querySelector(`label[for="${inputId}"]`);
   return lbl ? (lbl.dataset.dutyLabel || lbl.textContent.trim()) : inputId;
 }
@@ -468,51 +671,45 @@ function normalizePersonKey(val) {
 function showDropdownForInput(input) {
   activeInput = input;
   highlightedIndex = -1;
-  const refDate = getActiveRosterDate();
   const query = input.value.trim().toLowerCase();
   const queryNoSpace = query.replace(/\s+/g, "");
   const isOodField = input.id === "d_ood" || input.id === "f_ood";
 
-  currentFilteredList = personnelList
-    .filter((p) => {
-      if (isOodField && !isOfficerRank(p.rank)) {
-        return false;
-      }
+  currentFilteredList = personnelList.filter((p) => {
+    if (isOodField && !isOfficerRank(p.rank)) {
+      return false;
+    }
 
-      if (!query) return true;
-      const offNo = p.officialNo.toLowerCase();
-      const offNoCompact = offNo.replace(/\s+/g, "");
-      const name = p.fullName.toLowerCase();
-      const rank = p.rank.toLowerCase();
-      const full = `${rank} ${name} ${offNo}`;
-      return (
-        offNo.includes(query) ||
-        offNoCompact.includes(queryNoSpace) ||
-        name.includes(query) ||
-        rank.includes(query) ||
-        full.includes(query)
-      );
-    })
-    .map((p) => ({
-      person: p,
-      state: getEffectiveState(p, refDate)
-    }));
+    if (!query) return true;
+    const offNo = p.officialNo.toLowerCase();
+    const offNoCompact = offNo.replace(/\s+/g, "");
+    const name = p.fullName.toLowerCase();
+    const rank = p.rank.toLowerCase();
+    const full = `${rank} ${name} ${offNo}`;
+    return (
+      offNo.includes(query) ||
+      offNoCompact.includes(queryNoSpace) ||
+      name.includes(query) ||
+      rank.includes(query) ||
+      full.includes(query)
+    );
+  });
 
   currentFilteredList.sort((a, b) => {
-    const statusOrder = (status) => {
+    const leaveRank = (status) => {
       const s = status.toLowerCase();
-      if (s === "on board") return 0;
       if (s.includes("leave")) return 2;
-      return 1; // Temp Attached / other
+      if (s.includes("on board") || s.includes("onboard")) return 0;
+      return 1;
     };
 
-    const sDiff = statusOrder(a.state.effStatus) - statusOrder(b.state.effStatus);
-    if (sDiff !== 0) return sDiff;
+    const lDiff = leaveRank(a.status) - leaveRank(b.status);
+    if (lDiff !== 0) return lDiff;
 
-    const rDiff = getRankIndex(a.person.rank) - getRankIndex(b.person.rank);
+    const rDiff = getRankIndex(a.rank) - getRankIndex(b.rank);
     if (rDiff !== 0) return rDiff;
 
-    return a.person.officialNo.localeCompare(b.person.officialNo, undefined, {
+    return a.officialNo.localeCompare(b.officialNo, undefined, {
       numeric: true,
       sensitivity: "base"
     });
@@ -526,10 +723,9 @@ function showDropdownForInput(input) {
   }
 
   searchDropdown.innerHTML = "";
-  currentFilteredList.forEach(({ person: p, state }, idx) => {
-    const effStatus = state.effStatus;
-    const isLeave = effStatus.toLowerCase().includes("leave");
-    const isOnBoard = effStatus.toLowerCase() === "on board";
+  currentFilteredList.forEach((p, idx) => {
+    const isLeave = p.status.toLowerCase().includes("leave");
+    const isOnBoard = p.status.toLowerCase().includes("board");
 
     const item = document.createElement("div");
     item.className = `dropdown-item ${isLeave ? "is-leave" : ""}`;
@@ -541,21 +737,17 @@ function showDropdownForInput(input) {
       ? "status-onboard"
       : "status-other";
 
-    const statusText = state.isScheduledLeave
-      ? `${effStatus} • Next Leave`
-      : effStatus;
-
     item.innerHTML = `
       <div>
-        <div class="dropdown-main">${escapeHtml(p.rank)} ${escapeHtml(p.fullName)}</div>
-        <div class="dropdown-sub">${escapeHtml(p.officialNo)}</div>
+        <div class="dropdown-main">${p.rank} ${p.fullName}</div>
+        <div class="dropdown-sub">${p.officialNo}</div>
       </div>
-      <span class="status-tag ${badgeClass}">${escapeHtml(statusText)}</span>
+      <span class="status-tag ${badgeClass}">${p.status}</span>
     `;
 
     item.addEventListener("mousedown", (e) => {
       e.preventDefault();
-      selectPerson(p, effStatus);
+      selectPerson(p);
     });
 
     searchDropdown.appendChild(item);
@@ -568,29 +760,23 @@ function showDropdownForInput(input) {
   searchDropdown.classList.remove("hidden");
 }
 
-function selectPerson(p, effStatus) {
+function selectPerson(p) {
   if (!activeInput) return;
-  const statusStr = effStatus || getEffectiveState(p, getActiveRosterDate()).effStatus;
   activeInput.value = formatPersonDisplay(p);
-
-  if (statusStr.toLowerCase().includes("leave")) {
+  if (p.status.toLowerCase().includes("leave")) {
     activeInput.classList.add("warn-leave");
-    showToast(`Warning: ${p.fullName} is "${statusStr}" on ${formatDateDots(getActiveRosterDate())}!`, "error");
-  } else if (statusStr.toLowerCase().includes("attach")) {
-    activeInput.classList.add("warn-leave");
-    showToast(`Warning: ${p.fullName} is "${statusStr}"!`, "error");
+    showToast(`Warning: ${p.fullName} is currently "${p.status}"!`, "error");
   } else {
     activeInput.classList.remove("warn-leave");
   }
-
   searchDropdown.classList.add("hidden");
   activeInput = null;
   checkSamePageRepeats(true);
 }
 
 // ==================== SAME-PAGE REPEAT CHECK ====================
-function scanPageForRepeats(containerId, bannerId) {
-  const inputs = Array.from(document.querySelectorAll(`#${containerId} .person-input`));
+function scanPageForRepeats(tabId, bannerId) {
+  const inputs = Array.from(document.querySelectorAll(`#${tabId} .person-input`));
   const banner = document.getElementById(bannerId);
   inputs.forEach((inp) => inp.classList.remove("warn-repeat"));
 
@@ -633,8 +819,8 @@ function scanPageForRepeats(containerId, bannerId) {
 }
 
 function checkSamePageRepeats(showAlertToast = false) {
-  const dutyRepeats = scanPageForRepeats("duty-form-sections", "repeat-banner-duty");
-  const fireRepeats = scanPageForRepeats("fire-form-sections", "repeat-banner-fire");
+  const dutyRepeats = scanPageForRepeats("duty-tab", "repeat-banner-duty");
+  const fireRepeats = scanPageForRepeats("fire-tab", "repeat-banner-fire");
 
   const activeRepeats = activeTab === "duty-tab" ? dutyRepeats : fireRepeats;
   const sig = `${activeTab}:${activeRepeats.join(";")}`;
@@ -647,7 +833,7 @@ function checkSamePageRepeats(showAlertToast = false) {
   }
 }
 
-// ==================== SAVE, LOAD & 150-DAY HISTORY (GOOGLE DRIVE) ====================
+// ==================== SAVE, LOAD & 150-DAY HISTORY ====================
 function collectFormData() {
   const data = {
     date: rosterDateInput.value,
@@ -747,6 +933,11 @@ async function cleanupAndLoadHistory() {
   try {
     const res = await callDriveApi("getHistory");
     updateHistoryDropdown(res.dates || []);
+    if (Array.isArray(res.customDuties)) {
+      customDuties = normalizeCustomDuties(res.customDuties);
+      cacheCustomDuties(customDuties);
+      renderSpecialDutiesSection();
+    }
   } catch (err) {
     console.error("History load error:", err);
   }
@@ -784,8 +975,13 @@ function val(id) {
   return el ? escapeHtml(el.value.trim()) : "";
 }
 
+function rawVal(id) {
+  const el = document.getElementById(id);
+  return el ? el.value.trim() : "";
+}
+
 function escapeHtml(str) {
-  return String(str ?? "")
+  return String(str || "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -809,6 +1005,37 @@ function renderSignaturesHTML() {
       </div>
     </div>
   `;
+}
+
+// Only filled Special Duties print; empty Special Duties/rows are hidden
+function renderSpecialDutiesPrintHTML() {
+  return customDuties
+    .map((group) => {
+      const filledSlots = group.slots
+        .map((s) => ({ time: (s.time || "").trim(), person: rawVal(s.id) }))
+        .filter((s) => s.person);
+
+      if (filledSlots.length === 0) return "";
+
+      const hasAnyTime = filledSlots.some((s) => s.time);
+      const rows = filledSlots
+        .map((s) => {
+          if (hasAnyTime) {
+            return `<tr><td class="a4-time-col">${escapeHtml(s.time) || "&nbsp;"}</td><td>${escapeHtml(s.person)}</td></tr>`;
+          }
+          return `<tr><td>${escapeHtml(s.person)}</td></tr>`;
+        })
+        .join("");
+
+      return `
+        <div style="margin-top: 6px;">
+          <div class="a4-section-bar">${escapeHtml(group.title)}</div>
+          <table class="a4-table">${rows}</table>
+        </div>
+      `;
+    })
+    .filter(Boolean)
+    .join("");
 }
 
 function buildPrintPages() {
@@ -944,6 +1171,8 @@ function buildPrintPages() {
           </div>
         </div>
       </div>
+
+      ${renderSpecialDutiesPrintHTML()}
     </div>
     ${renderSignaturesHTML()}
   `;
@@ -1073,8 +1302,7 @@ function setupEventListeners() {
       updateHighlight(items);
     } else if (e.key === "Enter" && highlightedIndex >= 0) {
       e.preventDefault();
-      const chosen = currentFilteredList[highlightedIndex];
-      selectPerson(chosen.person, chosen.state.effStatus);
+      selectPerson(currentFilteredList[highlightedIndex]);
     } else if (e.key === "Escape") {
       searchDropdown.classList.add("hidden");
     }
@@ -1092,14 +1320,12 @@ function setupEventListeners() {
   printAllBtn.addEventListener("click", () => triggerPrint("all"));
 
   rosterDateInput.addEventListener("change", () => {
-    updateCrewCountBadge();
     loadRosterByDate(rosterDateInput.value, false);
   });
 
   historySelect.addEventListener("change", () => {
     if (historySelect.value) {
       rosterDateInput.value = historySelect.value;
-      updateCrewCountBadge();
       loadRosterByDate(historySelect.value, false);
     }
   });
@@ -1108,7 +1334,6 @@ function setupEventListeners() {
     const today = getTodayISO();
     rosterDateInput.value = today;
     historySelect.value = "";
-    updateCrewCountBadge();
     showToast(`Copied to ${formatDateDots(today)}. Click "Save Roster" to store it.`, "success");
   });
 }
