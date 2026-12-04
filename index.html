@@ -4,139 +4,231 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SLNS Ranarisi - Daily Duty Roster</title>
-  <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#0f2942" />
-  <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="print.css" media="print" />
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./print.css" media="print" />
 </head>
 <body>
-
   <!-- ================= LOGIN SCREEN ================= -->
-  <div id="login-screen" class="login-wrapper">
+  <div id="login-screen">
     <div class="login-card">
       <div class="login-header">
         <h1>SLNS RANARISI</h1>
-        <p>Daily Duty &amp; Fire Party Roster System</p>
+        <p>Daily Duty Roster &amp; Emergency Party System</p>
       </div>
       <form id="login-form">
         <div class="form-group">
           <label for="login-email">Email</label>
-          <input type="email" id="login-email" required placeholder="officer@navy.lk" />
+          <input type="email" id="login-email" required autocomplete="username" placeholder="Enter your email" />
         </div>
         <div class="form-group">
           <label for="login-password">Password</label>
-          <input type="password" id="login-password" required placeholder="••••••••" />
+          <input type="password" id="login-password" required autocomplete="current-password" placeholder="Enter your password" />
         </div>
-        <button type="submit" id="login-btn" class="btn btn-primary full-width">Sign In</button>
-        <p id="login-error" class="error-msg"></p>
+        <button type="submit" id="login-btn" class="btn btn-primary btn-block">Sign In</button>
+        <div id="login-error" class="error-text"></div>
       </form>
     </div>
   </div>
 
-  <!-- ================= MAIN APP ================= -->
-  <div id="app-screen" class="app-wrapper hidden">
-    
-    <!-- Top Navigation Bar (Screen Only) -->
+  <!-- ================= MAIN APP SCREEN ================= -->
+  <div id="app-screen" class="hidden">
+    <!-- Topbar -->
     <header class="topbar no-print">
-      <div class="brand">
-        <h2>SLNS RANARISI</h2>
-        <span id="crew-count-badge" class="badge">Loading crew...</span>
+      <div class="topbar-left">
+        <span class="brand-title">SLNS RANARISI</span>
+        <span id="crew-count-badge" class="badge">Crew: 0</span>
       </div>
-      <div class="topbar-actions">
-        <span id="user-email-display" class="user-email"></span>
-        <button id="logout-btn" class="btn btn-outline btn-sm">Logout</button>
+      <div class="topbar-right">
+        <span id="user-email-display"></span>
+        <button type="button" id="logout-btn">Logout</button>
       </div>
     </header>
 
-    <!-- Controls & 30-Day History Bar (Screen Only) -->
+    <!-- Control Bar -->
     <section class="control-bar no-print">
       <div class="control-group">
-        <label for="roster-date"><strong>Date:</strong></label>
+        <label for="roster-date">Roster Date:</label>
         <input type="date" id="roster-date" />
 
-        <label for="history-select"><strong>Saved (Last 150 Days):</strong></label>
+        <label for="history-select">Saved (Last 150 Days):</label>
         <input type="date" id="history-select" list="saved-dates-list" title="Select a saved roster date (Last 150 Days)" />
-<datalist id="saved-dates-list"></datalist>
+        <datalist id="saved-dates-list"></datalist>
 
-        <button id="duplicate-btn" class="btn btn-secondary btn-sm" title="Copy current data to a new date">
-          Duplicate to Today
-        </button>
+        <button type="button" id="duplicate-btn" class="btn btn-outline">Duplicate to Today</button>
       </div>
 
       <div class="control-group">
-        <button id="save-btn" class="btn btn-success">Save Roster</button>
-        <button id="print-current-btn" class="btn btn-primary">Download / Print Current Tab (A4)</button>
-        <button id="print-all-btn" class="btn btn-dark">Download / Print Both Pages (2x A4)</button>
+        <button type="button" id="save-btn" class="btn btn-success">Save Roster</button>
+        <button type="button" id="print-current-btn" class="btn btn-primary">Print / PDF Current Tab</button>
+        <button type="button" id="print-all-btn" class="btn btn-secondary">Print / PDF Both Pages</button>
       </div>
     </section>
 
-    <div id="status-toast" class="toast hidden no-print"></div>
-
-    <!-- Tab Navigation (Screen Only) -->
+    <!-- Navigation Tabs -->
     <nav class="tabs no-print">
-      <button class="tab-btn active" data-tab="duty-tab">1. Daily Duty Roster (Page 1)</button>
-      <button class="tab-btn" data-tab="fire-tab">2. Emergency / Fire Party (Page 2)</button>
+      <button type="button" class="tab-btn active" data-tab="duty-tab">1. Daily Duty Roster</button>
+      <button type="button" class="tab-btn" data-tab="fire-tab">2. Emergency / Fire Party</button>
+      <button type="button" class="tab-btn" data-tab="tracker-tab">3. Duty Tracker / History</button>
     </nav>
 
-    <!-- ================= FORM EDITOR AREA (Screen Only) ================= -->
+    <!-- Editor Container -->
     <main class="editor-container no-print">
-      
-      <!-- TAB 1: DAILY DUTY ROSTER EDITOR -->
+      <!-- TAB 1: DAILY DUTY ROSTER -->
       <div id="duty-tab" class="tab-content active">
         <div class="meta-grid">
           <div class="form-group">
-            <label for="duty-dress">DRESS</label>
-            <select id="duty-dress">
-              <option value="No. 01 - Ceremonial Dress White">No. 01 - Ceremonial Dress White</option>
-              <option value="No. 02 - Ceremonial Dress White">No. 02 - Ceremonial Dress White</option>
-              <option value="No. 03 - Mess Dress">No. 03 - Mess Dress</option>
-              <option value="No. 04 - Red Sea Rig">No. 04 - Red Sea Rig</option>
-              <option value="No. 05 - Working Dress White">No. 05 - Working Dress White</option>
-              <option value="No. 05A - Working Dress Formal White">No. 05A - Working Dress Formal White</option>
-              <option value="No. 06 - Action Working Dress Blue" selected>No. 06 - Action Working Dress Blue</option>
-              <option value="No. 07 - Sea Rig">No. 07 - Sea Rig</option>
-              <option value="No. 08 - Sports Rig">No. 08 - Sports Rig</option>
-            </select>
+            <label for="duty-dress">Dress</label>
+            <input type="text" id="duty-dress" list="dress-options" value="No. 06 - Action Working Dress Blue" />
+            <datalist id="dress-options">
+              <option value="No. 06 - Action Working Dress Blue"></option>
+              <option value="No. 03 - White Short Sleeve Shirt & Shorts"></option>
+              <option value="No. 05 - White Short Sleeve Shirt & Long Trousers"></option>
+              <option value="No. 08 - Action Working Dress (Camouflage)"></option>
+              <option value="Overall / Working Rig"></option>
+            </datalist>
           </div>
           <div class="form-group">
-            <label for="duty-routine">ROUTINE</label>
-            <select id="duty-routine">
-              <option value="HARBOUR ROUTINE" selected>HARBOUR ROUTINE</option>
-              <option value="SEA ROUTINE">SEA ROUTINE</option>
-              <option value="SUNDAY ROUTINE">SUNDAY ROUTINE</option>
-            </select>
+            <label for="duty-routine">Routine</label>
+            <input type="text" id="duty-routine" list="routine-options" value="HARBOUR ROUTINE" />
+            <datalist id="routine-options">
+              <option value="HARBOUR ROUTINE"></option>
+              <option value="SEA ROUTINE"></option>
+              <option value="SUNDAY / HOLIDAY ROUTINE"></option>
+              <option value="SPECIAL ROUTINE"></option>
+            </datalist>
           </div>
         </div>
 
-        <!-- Duty Fields will be dynamically rendered here by app.js -->
         <div id="duty-form-sections"></div>
       </div>
 
-      <!-- TAB 2: EMERGENCY / FIRE PARTY EDITOR -->
+      <!-- TAB 2: EMERGENCY / FIRE PARTY -->
       <div id="fire-tab" class="tab-content">
-        <div class="info-banner">
-          Date එක Auto-sync වේ. OOD / Duty ME / Duty Armour වැනි සමාන තනතුරු Auto-copy කිරීමට පහළ button එක භාවිතා කරන්න:
-          <button id="sync-common-btn" class="btn btn-secondary btn-sm">Sync Common Duties from Tab 1</button>
+        <div class="tab-toolbar">
+          <button type="button" id="sync-common-btn" class="btn btn-outline">
+            Sync Common Duties from Tab 1
+          </button>
         </div>
-
-        <!-- Fire Party Fields will be dynamically rendered here by app.js -->
         <div id="fire-form-sections"></div>
       </div>
 
+      <!-- TAB 3: DUTY TRACKER / HISTORY -->
+      <div id="tracker-tab" class="tab-content">
+        <div class="tracker-controls">
+          <div class="tracker-filter-row">
+            <div class="form-group">
+              <label for="tracker-range">Time Period</label>
+              <select id="tracker-range">
+                <option value="this-month" selected>This Month</option>
+                <option value="last-30">Last 30 Days</option>
+                <option value="last-150">All Saved (Last 150 Days)</option>
+                <option value="custom">Custom Date Range</option>
+              </select>
+            </div>
+
+            <div class="form-group tracker-custom-dates hidden" id="tracker-custom-dates">
+              <label for="tracker-from">From Date</label>
+              <input type="date" id="tracker-from" />
+            </div>
+
+            <div class="form-group tracker-custom-dates hidden" id="tracker-custom-dates-to">
+              <label for="tracker-to">To Date</label>
+              <input type="date" id="tracker-to" />
+            </div>
+
+            <div class="form-group tracker-person-group">
+              <label for="tracker-person-select">Select Crew Member (Daily View)</label>
+              <select id="tracker-person-select">
+                <option value="">-- Select a Person to View Daily Duties --</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="tracker-action-row">
+            <button type="button" id="tracker-refresh-btn" class="btn btn-outline">Refresh Data</button>
+            <button type="button" id="tracker-print-person-btn" class="btn btn-primary" disabled>
+              Print / PDF Person History
+            </button>
+            <button type="button" id="tracker-print-summary-btn" class="btn btn-secondary">
+              Print / PDF Crew Summary
+            </button>
+          </div>
+        </div>
+
+        <div id="tracker-status-bar" class="tracker-status-bar">
+          Open this tab to load saved rosters from Google Drive...
+        </div>
+
+        <!-- Selected Person Daily History -->
+        <div id="tracker-person-section" class="section-card hidden">
+          <div class="section-title" id="tracker-person-title">Person Daily Duty History</div>
+          <div id="tracker-person-stats" class="tracker-stats-grid"></div>
+          <div class="tracker-table-scroll">
+            <table class="tracker-table" id="tracker-person-table">
+              <thead>
+                <tr>
+                  <th style="width: 110px;">Date</th>
+                  <th>Daily Duties (Tab 1)</th>
+                  <th>Special Duties</th>
+                  <th>Fire Party (Tab 2)</th>
+                </tr>
+              </thead>
+              <tbody id="tracker-person-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Crew Summary Table -->
+        <div class="section-card">
+          <div class="tracker-summary-header">
+            <div class="section-title" style="border:none; margin:0; padding:0;">
+              Crew Duty Summary (Click any row to view daily history)
+            </div>
+            <div class="tracker-summary-tools">
+              <input type="text" id="tracker-summary-search" placeholder="Filter by Rank / Name / Off No..." />
+              <select id="tracker-summary-sort">
+                <option value="total-desc">Sort: Most Duties First</option>
+                <option value="total-asc">Sort: Least Duties First</option>
+                <option value="rank">Sort: By Rank Seniority</option>
+              </select>
+            </div>
+          </div>
+          <div class="tracker-table-scroll">
+            <table class="tracker-table" id="tracker-summary-table">
+              <thead>
+                <tr>
+                  <th style="width: 48px;">#</th>
+                  <th>Rank &amp; Name</th>
+                  <th style="width: 110px;">Official No</th>
+                  <th style="width: 90px;">Status</th>
+                  <th style="width: 75px;">Daily</th>
+                  <th style="width: 75px;">Special</th>
+                  <th style="width: 75px;">Fire</th>
+                  <th style="width: 85px;">Total Days</th>
+                  <th style="width: 110px;">Last Duty</th>
+                </tr>
+              </thead>
+              <tbody id="tracker-summary-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
     </main>
 
-    <!-- ================= A4 PRINT / PDF CONTAINERS ================= -->
-    <!-- Print/PDF වෙනකොට හරියටම A4 පිටු 2 විදියට format වෙලා එන්නේ මෙතනින් -->
+    <!-- ================= A4 PRINT AREA ================= -->
     <div id="print-area">
       <div id="print-page-1" class="a4-page"></div>
       <div id="print-page-2" class="a4-page"></div>
+      <div id="print-page-3" class="a4-page tracker-print-page"></div>
     </div>
-
   </div>
 
-  <!-- Search Dropdown Portal (Floating Autocomplete) -->
-  <div id="search-dropdown" class="search-dropdown hidden no-print"></div>
+  <!-- Autocomplete Dropdown & Toast -->
+  <div id="search-dropdown" class="hidden no-print"></div>
+  <div id="status-toast" class="toast hidden no-print"></div>
 
-  <script type="module" src="app.js"></script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>
