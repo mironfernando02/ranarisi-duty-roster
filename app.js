@@ -873,17 +873,31 @@ function clearAllFields() {
   checkSamePageRepeats(false);
 }
 
+let savedRosterDates = new Set();
+
 function updateHistoryDropdown(dates, selectDate = null) {
-  const prevSelection = selectDate !== null ? selectDate : historySelect.value;
-  historySelect.innerHTML = `<option value="">-- Load Saved Roster (${dates.length}) --</option>`;
-  dates.forEach((dt) => {
-    const opt = document.createElement("option");
-    opt.value = dt;
-    opt.textContent = formatDateDots(dt);
-    historySelect.appendChild(opt);
-  });
-  if (dates.includes(prevSelection)) {
-    historySelect.value = prevSelection;
+  savedRosterDates = new Set(dates);
+
+  // දින 150කට වඩා පරණ දින select කළ නොහැකි වන සේ min date set කිරීම
+  const minDate = new Date();
+  minDate.setDate(minDate.getDate() - 150);
+  const offset = minDate.getTimezoneOffset() * 60000;
+  historySelect.min = new Date(minDate - offset).toISOString().split("T")[0];
+
+  // Save කරපු දින ටික datalist එකට දැමීම
+  const dataList = document.getElementById("saved-dates-list");
+  if (dataList) {
+    dataList.innerHTML = "";
+    dates.forEach((dt) => {
+      const opt = document.createElement("option");
+      opt.value = dt;
+      opt.label = `Saved: ${formatDateDots(dt)}`;
+      dataList.appendChild(opt);
+    });
+  }
+
+  if (selectDate !== null && dates.includes(selectDate)) {
+    historySelect.value = selectDate;
   }
 }
 
@@ -1323,11 +1337,17 @@ function setupEventListeners() {
     loadRosterByDate(rosterDateInput.value, false);
   });
 
-  historySelect.addEventListener("change", () => {
-    if (historySelect.value) {
-      rosterDateInput.value = historySelect.value;
-      loadRosterByDate(historySelect.value, false);
+ historySelect.addEventListener("change", () => {
+    const pickedDate = historySelect.value;
+    if (!pickedDate) return;
+
+    if (!savedRosterDates.has(pickedDate)) {
+      showToast(`${formatDateDots(pickedDate)} සඳහා Save කරපු Roster එකක් නැහැ.`, "error");
+      return;
     }
+
+    rosterDateInput.value = pickedDate;
+    loadRosterByDate(pickedDate, false);
   });
 
   duplicateBtn.addEventListener("click", () => {
