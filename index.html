@@ -55,9 +55,8 @@
         <input type="date" id="roster-date" />
 
         <label for="history-select"><strong>Saved (Last 150 Days):</strong></label>
-        <select id="history-select">
-          <option value="">-- Load Saved Roster --</option>
-        </select>
+        <input type="date" id="history-select" list="saved-dates-list" title="Select a saved roster date (Last 150 Days)" />
+<datalist id="saved-dates-list"></datalist>
 
         <button id="duplicate-btn" class="btn btn-secondary btn-sm" title="Copy current data to a new date">
           Duplicate to Today
