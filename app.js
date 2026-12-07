@@ -386,9 +386,9 @@ async function loadPersonnel() {
     personnelList = Array.isArray(res.personnel) ? res.personnel : [];
 
     const onBoardCount = personnelList.filter(
-      (p) => !p.status.toLowerCase().includes("leave")
+     (p) => p.status.trim().toLowerCase() === "on board"
     ).length;
-    crewCountBadge.textContent = `Crew: ${personnelList.length} (Available: ${onBoardCount})`;
+    crewCountBadge.textContent = `Crew: ${personnelList.length} (On Board: ${onBoardCount})`;
 
     populateTrackerPersonDropdown();
   } catch (err) {
