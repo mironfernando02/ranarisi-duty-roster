@@ -385,9 +385,10 @@ async function loadPersonnel() {
     const res = await callDriveApi("getPersonnel");
     personnelList = Array.isArray(res.personnel) ? res.personnel : [];
 
-    const onBoardCount = personnelList.filter(
-     (p) => p.status.trim().toLowerCase() === "on board"
-    ).length;
+   const onBoardCount = personnelList.filter((p) => {
+      const s = String(p.status || "").trim().toLowerCase();
+      return s.includes("on board") || s.includes("onboard");
+    }).length;
     crewCountBadge.textContent = `Crew: ${personnelList.length} (On Board: ${onBoardCount})`;
 
     populateTrackerPersonDropdown();
