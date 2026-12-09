@@ -3,7 +3,15 @@ import {
   signOut,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { auth, DRIVE_API_URL } from "./firebase-config.js";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  setDoc,
+  deleteDoc
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { auth, db, DRIVE_API_URL } from "./firebase-config.js";
 
 // ==================== STATE & RANK CONFIG ====================
 const RANK_SENIORITY = [
@@ -16,6 +24,8 @@ const OFFICER_RANKS = new Set([
 ]);
 
 const CUSTOM_DUTIES_CACHE_KEY = "ranarisi_custom_special_duties_v2";
+const FIREBASE_ACTIVE_DAYS = 30;
+const ARCHIVE_MAX_DAYS = 1095; // අවුරුදු 3 (365 x 3)
 
 function isOfficerRank(rank) {
   return OFFICER_RANKS.has(String(rank || "").trim().toUpperCase());
@@ -379,23 +389,35 @@ loginForm.addEventListener("submit", async (e) => {
 logoutBtn.addEventListener("click", () => signOut(auth));
 
 // ==================== LOAD PERSONNEL ====================
+// ==================== LOAD PERSONNEL (FROM FIREBASE) ====================
 async function loadPersonnel() {
   try {
     crewCountBadge.textContent = "Loading crew...";
-    const res = await callDriveApi("getPersonnel");
-    personnelList = Array.isArray(res.personnel) ? res.personnel : [];
+    const snap = await getDocs(collection(db, "personnel"));
+    personnelList = [];
 
-   const onBoardCount = personnelList.filter((p) => {
-      const s = String(p.status || "").trim().toLowerCase();
+    snap.forEach((docSnap) => {
+      const d = docSnap.data() || {};
+      personnelList.push({
+        id: docSnap.id,
+        rank: String(d.rank || d.Rank || "").trim(),
+        fullName: String(d.fullName || d.name || d.FullName || d.Name || "").trim(),
+        officialNo: String(d.officialNo || d.offNo || d.OfficialNo || d.serviceNo || docSnap.id || "").trim(),
+        status: String(d.status || d.Status || "On Board").trim()
+      });
+    });
+
+    const onBoardCount = personnelList.filter((p) => {
+      const s = p.status.toLowerCase();
       return s.includes("on board") || s.includes("onboard");
     }).length;
-    crewCountBadge.textContent = `Crew: ${personnelList.length} (On Board: ${onBoardCount})`;
 
+    crewCountBadge.textContent = `Crew: ${personnelList.length} (On Board: ${onBoardCount})`;
     populateTrackerPersonDropdown();
   } catch (err) {
-    console.error("Failed to load personnel:", err);
+    console.error("Failed to load personnel from Firebase:", err);
     crewCountBadge.textContent = "Error loading crew";
-    showToast(`Drive load error: ${err.message}`, "error");
+    showToast(`Firebase crew load error: ${err.message}`, "error");
   }
 }
 
@@ -926,17 +948,18 @@ function clearAllFields() {
 }
 
 function updateHistoryDropdown(dates, selectDate = null) {
-  savedRosterDates = new Set(dates);
+  const uniqueSorted = Array.from(new Set(dates)).sort().reverse();
+  savedRosterDates = new Set(uniqueSorted);
 
   const minDate = new Date();
-  minDate.setDate(minDate.getDate() - 150);
+  minDate.setDate(minDate.getDate() - ARCHIVE_MAX_DAYS);
   const offset = minDate.getTimezoneOffset() * 60000;
   historySelect.min = new Date(minDate - offset).toISOString().split("T")[0];
 
   const dataList = document.getElementById("saved-dates-list");
   if (dataList) {
     dataList.innerHTML = "";
-    dates.forEach((dt) => {
+    uniqueSorted.forEach((dt) => {
       const opt = document.createElement("option");
       opt.value = dt;
       opt.label = `Saved: ${formatDateDots(dt)}`;
@@ -944,9 +967,44 @@ function updateHistoryDropdown(dates, selectDate = null) {
     });
   }
 
-  if (selectDate !== null && dates.includes(selectDate)) {
+  if (selectDate !== null && uniqueSorted.includes(selectDate)) {
     historySelect.value = selectDate;
   }
+}
+
+// දින 30ට වඩා පරණ Firebase rosters ටික Drive එකට යවලා Firebase එකෙන් අයින් කරන function එක
+async function archiveOldFirebaseRosters() {
+  const cutoffDate = shiftDateISO(getTodayISO(), -FIREBASE_ACTIVE_DAYS);
+  const fbSnap = await getDocs(collection(db, "daily_duty_rosters"));
+  const toArchive = [];
+  const activeFbDates = [];
+
+  fbSnap.forEach((docSnap) => {
+    const dt = docSnap.id;
+    const data = docSnap.data();
+    if (dt < cutoffDate) {
+      toArchive.push({ date: dt, roster: data });
+    } else {
+      activeFbDates.push(dt);
+      allRostersCache[dt] = data;
+    }
+  });
+
+  if (toArchive.length > 0) {
+    // පරණ ඒවා Drive archive එකට upload කරනවා
+    await callDriveApi("archiveRosters", {
+      rosters: toArchive,
+      maxDays: ARCHIVE_MAX_DAYS
+    });
+
+    // Drive එකට ගියාට පස්සේ Firebase එකෙන් delete කරනවා
+    for (const item of toArchive) {
+      await deleteDoc(doc(db, "daily_duty_rosters", item.date));
+      delete allRostersCache[item.date];
+    }
+  }
+
+  return activeFbDates;
 }
 
 async function saveCurrentRoster() {
@@ -960,15 +1018,32 @@ async function saveCurrentRoster() {
   saveBtn.textContent = "Saving...";
   try {
     const payload = collectFormData();
-    const res = await callDriveApi("saveRoster", { date: dateStr, roster: payload });
-    updateHistoryDropdown(res.dates || [], dateStr);
+    const cutoffDate = shiftDateISO(getTodayISO(), -FIREBASE_ACTIVE_DAYS);
+
+    if (dateStr < cutoffDate) {
+      // දින 30කට වඩා පරණ දවසක් edit කළොත් කෙලින්ම Drive archive එකේ save කරනවා
+      await callDriveApi("archiveRosters", {
+        rosters: [{ date: dateStr, roster: payload }],
+        maxDays: ARCHIVE_MAX_DAYS
+      });
+    } else {
+      // අලුත් දින 30 ඇතුළත නම් Firebase එකේ save කරනවා
+      await setDoc(doc(db, "daily_duty_rosters", dateStr), payload);
+    }
+
+    // දින 30 පැනපු පරණ ඒවා තියෙනවා නම් Drive එකට archive කරනවා
+    const activeFbDates = await archiveOldFirebaseRosters();
+    const driveRes = await callDriveApi("getHistory", { maxDays: ARCHIVE_MAX_DAYS });
+    const mergedDates = [...activeFbDates, ...(driveRes.dates || []), dateStr];
+
+    updateHistoryDropdown(mergedDates, dateStr);
+    allRostersCache[dateStr] = payload;
 
     if (allRostersLoaded) {
-      allRostersCache[dateStr] = payload;
       renderTrackerViews();
     }
 
-    showToast(`Roster saved to Drive for ${formatDateDots(dateStr)}!`, "success");
+    showToast(`Roster saved for ${formatDateDots(dateStr)}!`, "success");
   } catch (err) {
     console.error("Save error:", err);
     showToast(`Save failed: ${err.message}`, "error");
@@ -981,12 +1056,24 @@ async function saveCurrentRoster() {
 async function loadRosterByDate(dateStr, silentIfMissing = false) {
   if (!dateStr) return;
   try {
+    // 1. මුලින්ම Firebase (අලුත් දින 30) බලනවා
+    const fbDoc = await getDoc(doc(db, "daily_duty_rosters", dateStr));
+    if (fbDoc.exists()) {
+      populateFormData(fbDoc.data());
+      historySelect.value = dateStr;
+      if (!silentIfMissing) {
+        showToast(`Loaded roster (Firebase): ${formatDateDots(dateStr)}`, "success");
+      }
+      return;
+    }
+
+    // 2. Firebase එකේ නැත්නම් Google Drive Archive (අවුරුදු 3) බලනවා
     const res = await callDriveApi("getRoster", { date: dateStr });
     if (res.roster) {
       populateFormData(res.roster);
       historySelect.value = dateStr;
       if (!silentIfMissing) {
-        showToast(`Loaded roster: ${formatDateDots(dateStr)}`, "success");
+        showToast(`Loaded roster (Drive Archive): ${formatDateDots(dateStr)}`, "success");
       }
     } else if (!silentIfMissing) {
       clearAllFields();
@@ -999,8 +1086,11 @@ async function loadRosterByDate(dateStr, silentIfMissing = false) {
 
 async function cleanupAndLoadHistory() {
   try {
-    const res = await callDriveApi("getHistory");
-    updateHistoryDropdown(res.dates || []);
+    const activeFbDates = await archiveOldFirebaseRosters();
+    const res = await callDriveApi("getHistory", { maxDays: ARCHIVE_MAX_DAYS });
+    const mergedDates = [...activeFbDates, ...(res.dates || [])];
+    updateHistoryDropdown(mergedDates);
+
     if (Array.isArray(res.customDuties)) {
       customDuties = normalizeCustomDuties(res.customDuties);
       cacheCustomDuties(customDuties);
@@ -1148,12 +1238,22 @@ async function loadAllRostersForTracker(forceReload = false) {
     return;
   }
 
-  trackerStatusBar.textContent = "Loading saved rosters from Google Drive...";
+  trackerStatusBar.textContent = "Loading rosters from Firebase & Google Drive (3 Years)...";
   trackerRefreshBtn.disabled = true;
 
   try {
-    const res = await callDriveApi("getAllRosters");
-    allRostersCache = res.rosters || {};
+    const [fbSnap, res] = await Promise.all([
+      getDocs(collection(db, "daily_duty_rosters")),
+      callDriveApi("getAllRosters")
+    ]);
+
+    const mergedCache = { ...(res.rosters || {}) };
+    fbSnap.forEach((docSnap) => {
+      mergedCache[docSnap.id] = docSnap.data();
+    });
+
+    allRostersCache = mergedCache;
+
     if (Array.isArray(res.customDuties)) {
       customDuties = normalizeCustomDuties(res.customDuties);
       cacheCustomDuties(customDuties);
